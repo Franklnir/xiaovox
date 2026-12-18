@@ -50,14 +50,14 @@ class AvatarService(QObject):
 
     def get_preset_url(
         self,
-        preset: str = "model:Rose_Female.vrm",
+        preset: str = "model:RobotExpressive.glb",
         dots_theme: str = "emerald",
         custom_model_url: str = "",
     ) -> str:
-        """Resolve any avatar preset (model:<file>, custom, anime_female, dots_*) to its file:// URL."""
+        """Resolve any avatar preset (model:<file>, custom, dots_*) to its file:// URL."""
         from urllib.parse import quote
 
-        raw = (preset or "model:Rose_Female.vrm").strip()
+        raw = (preset or "model:RobotExpressive.glb").strip()
         key = raw.lower()
         base_avatar = self.get_avatar_url()
 

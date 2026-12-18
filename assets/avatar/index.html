@@ -1130,32 +1130,53 @@
           renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
           renderer.setSize(initW, initH);
           renderer.outputColorSpace = THREE.SRGBColorSpace;
+          renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          renderer.toneMappingExposure = 1.15;
           externalContainer.appendChild(renderer.domElement);
 
           const scene = new THREE.Scene();
-          const camera = new THREE.PerspectiveCamera(32, initW / initH, 0.1, 50);
+          const camera = new THREE.PerspectiveCamera(32, initW / initH, 0.05, 50);
 
-          const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
-          keyLight.position.set(2, 4, 4);
+          // Balanced 3-point studio lighting + hemisphere ambient for crisp PBR glossy robots
+          const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x334155, 1.35);
+          hemiLight.position.set(0, 6, 0);
+          scene.add(hemiLight);
+          const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
+          keyLight.position.set(2.5, 4.5, 4.0);
           scene.add(keyLight);
-          const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.0);
-          rimLight.position.set(-2, 2, -2);
+          const fillLight = new THREE.DirectionalLight(0xe0f2fe, 1.1);
+          fillLight.position.set(-3.0, 2.0, 2.5);
+          scene.add(fillLight);
+          const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.25);
+          rimLight.position.set(-2.0, 2.5, -3.5);
           scene.add(rimLight);
-          scene.add(new THREE.AmbientLight(0xffffff, 1.0));
 
           const loader = new GLTFLoader();
           const gltf = await loader.loadAsync(modelUrl);
           const model = gltf.scene;
-          scene.add(model);
+          const rootGroup = new THREE.Group();
+          rootGroup.add(model);
+          scene.add(rootGroup);
 
-          // Auto-center and frame the GLB model
+          // Aspect-aware full-body auto-fit framing (never crops head, arms, or feet)
           const box = new THREE.Box3().setFromObject(model);
           const size = box.getSize(new THREE.Vector3());
           const center = box.getCenter(new THREE.Vector3());
           model.position.sub(center);
-          const maxDim = Math.max(size.x, size.y, size.z) || 1;
-          camera.position.set(0, maxDim * 0.12, maxDim * 2.15);
-          camera.lookAt(0, maxDim * 0.05, 0);
+
+          const hasAnimations = Array.isArray(gltf.animations) && gltf.animations.length > 0;
+          const vFov = (camera.fov * Math.PI) / 180;
+          function fitCamera(aspect) {
+            const halfH = Math.max(size.y * 0.5, 0.25);
+            const halfW = Math.max(size.x * 0.5, size.z * 0.5, 0.25);
+            const distY = halfH / Math.tan(vFov / 2);
+            const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(aspect, 0.4));
+            const distX = halfW / Math.tan(hFov / 2);
+            const dist = Math.max(distY, distX) * 1.28;
+            camera.position.set(0, halfH * 0.06, dist);
+            camera.lookAt(0, 0, 0);
+          }
+          fitCamera(initW / initH);
 
           const mixer = new THREE.AnimationMixer(model);
           const actions = {};
@@ -1178,15 +1199,21 @@
 
           let destroyed = false;
           let elapsed = 0;
-          let lastW = externalContainer.clientWidth || 320;
-          let lastH = externalContainer.clientHeight || 320;
+          let lastW = initW;
+          let lastH = initH;
           let lastStateKey = "";
           let curRotY = 0;
+          let curRotX = 0;
+          let curRotZ = 0;
+          let curPosY = 0;
+          let curScale = 1;
+          const baseHeight = Math.max(size.y, 0.5);
 
           state.vrmController = {
             update(dt, s) {
               if (destroyed) return;
-              elapsed += dt;
+              const safeDt = Math.min(dt, 0.05);
+              elapsed += safeDt;
               const w = externalContainer.clientWidth || 320;
               const h = externalContainer.clientHeight || 320;
               if (w !== lastW || h !== lastH) {
@@ -1195,31 +1222,57 @@
                 renderer.setSize(w, h, false);
                 camera.aspect = w / h;
                 camera.updateProjectionMatrix();
+                fitCamera(w / h);
               }
 
               const speaking = s.deviceState === "speaking" || s.deviceState === "notifying";
               const listening = s.deviceState === "listening";
+              const happy = s.emotion === "happy" || s.emotion === "laughing";
+              const smooth = Math.min(1, safeDt * 5.0);
+
               if (listening) {
-                externalContainer.style.filter = "drop-shadow(0 0 10px rgba(34, 197, 94, 0.55))";
+                externalContainer.style.filter = "drop-shadow(0 0 12px rgba(34, 197, 94, 0.55))";
               } else if (speaking) {
-                externalContainer.style.filter = "drop-shadow(0 0 10px rgba(56, 189, 248, 0.55))";
+                externalContainer.style.filter = "drop-shadow(0 0 12px rgba(56, 189, 248, 0.60))";
               } else {
-                externalContainer.style.filter = "none";
+                externalContainer.style.filter = "drop-shadow(0 6px 14px rgba(15, 23, 42, 0.25))";
               }
 
               const stateKey = `${s.deviceState}:${s.emotion}`;
-              if (stateKey !== lastStateKey) {
+              if (hasAnimations && stateKey !== lastStateKey) {
                 lastStateKey = stateKey;
                 if (speaking) playClip(["yes", "dance", "wave", "idle"]);
                 else if (listening) playClip(["wave", "thumbsup", "idle"]);
-                else if (s.emotion === "happy" || s.emotion === "laughing") playClip(["dance", "thumbsup", "idle"]);
+                else if (happy) playClip(["dance", "thumbsup", "idle"]);
                 else playClip(["idle", "standing"]);
               }
 
-              const targetRotY = (s.pointerX || 0) * 0.30 + Math.sin(elapsed * 0.7) * 0.08;
-              curRotY += (targetRotY - curRotY) * Math.min(1, dt * 4.5);
-              model.rotation.y = curRotY;
-              mixer.update(dt);
+              // Smooth, jitter-free body motion for both rigged and static CC0 robot GLBs
+              const ptrX = Math.max(-1, Math.min(1, s.pointerX || 0));
+              const ptrY = Math.max(-1, Math.min(1, s.pointerY || 0));
+              const targetRotY = ptrX * 0.28 + Math.sin(elapsed * 0.65) * (hasAnimations ? 0.06 : 0.11);
+              const targetRotX = ptrY * 0.10 + (listening ? 0.06 : 0) + (speaking ? Math.sin(elapsed * 3.8) * 0.04 : 0);
+              const targetRotZ = speaking ? Math.sin(elapsed * 2.4) * 0.045 : listening ? 0.04 : Math.sin(elapsed * 0.9) * 0.015;
+              const targetPosY = hasAnimations
+                ? 0
+                : Math.sin(elapsed * (speaking ? 4.2 : 1.7)) * baseHeight * (speaking ? 0.022 : 0.014);
+              const targetScale = speaking
+                ? 1 + (s.mouthOpen || 0) * 0.035 + Math.sin(elapsed * 5.0) * 0.008
+                : happy
+                  ? 1 + Math.sin(elapsed * 3.2) * 0.018
+                  : 1 + Math.sin(elapsed * 1.6) * 0.008;
+
+              curRotY += (targetRotY - curRotY) * smooth;
+              curRotX += (targetRotX - curRotX) * smooth;
+              curRotZ += (targetRotZ - curRotZ) * smooth;
+              curPosY += (targetPosY - curPosY) * smooth;
+              curScale += (targetScale - curScale) * smooth;
+
+              rootGroup.rotation.set(curRotX, curRotY, curRotZ);
+              rootGroup.position.y = curPosY;
+              rootGroup.scale.setScalar(curScale);
+
+              if (hasAnimations) mixer.update(safeDt);
               renderer.render(scene, camera);
             },
             destroy() {

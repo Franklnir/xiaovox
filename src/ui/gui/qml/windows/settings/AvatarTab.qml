@@ -10,14 +10,12 @@ ScrollView {
     clip: true
 
     readonly property var presetOptions: [
-        { value: "model:Rose_Female.vrm", label: "3D Female — Rose (Real VRM, CC0)" },
-        { value: "model:Robert_Male.vrm", label: "3D Male — Robert (Real VRM, CC0)" },
-        { value: "model:Mikel_Male.vrm", label: "3D Male — Mikel (Real VRM, CC0)" },
-        { value: "model:RobotExpressive.glb", label: "3D Robot — RobotExpressive (Animated GLB, CC0)" },
-        { value: "model:Observer_SciFi.vrm", label: "3D Sci-Fi — Observer (Real VRM, CC0)" },
-        { value: "model:Rabbit_Mascot.vrm", label: "3D Mascot — Rabbit (Real VRM, CC0)" },
-        { value: "anime_female", label: "2D Anime Female (Built-in)" },
-        { value: "custom", label: "Custom Downloaded / Local 3D Model" }
+        { value: "model:RobotExpressive.glb", label: "3D Robot ? Expressive Bot (Animated GLB, CC0)" },
+        { value: "model:CuteRobot.glb", label: "3D Robot ? Nova (Cute Teal-White GLB, CC0)" },
+        { value: "model:CuteCompanion.glb", label: "3D Robot ? Buddy (Cute Companion GLB, CC0)" },
+        { value: "model:ChibiRobot.glb", label: "3D Robot ? Chibi (Mini Cute GLB, CC0)" },
+        { value: "model:CartoonBlueRobot.glb", label: "3D Robot ? Bloo (Glossy Blue GLB, CC0)" },
+        { value: "model:CartoonYellowRobot.glb", label: "3D Robot ? Sunny (Glossy Yellow GLB, CC0)" }
     ]
 
     readonly property var themeOptions: [
@@ -79,7 +77,7 @@ ScrollView {
                     textRole: "label"
                     model: root.presetOptions
                     currentIndex: {
-                        var cur = settingsModel ? settingsModel.avatarPreset : "anime_female"
+                        var cur = settingsModel ? settingsModel.avatarPreset : "model:RobotExpressive.glb"
                         for (var i = 0; i < root.presetOptions.length; i++) {
                             if (root.presetOptions[i].value === cur) return i
                         }

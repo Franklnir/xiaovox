@@ -366,7 +366,7 @@ class SettingsModel(
     wakeWordPreview = Property(str, SettingsWakeWordMixin._get_wakeWordPreview, notify=wakeWordChanged)
 
     # ========== Avatar & Dots Companion ==========
-    avatarPreset = _config_property(str, "AVATAR_OPTIONS.PRESET", "model:Rose_Female.vrm", notify=settingsChanged)
+    avatarPreset = _config_property(str, "AVATAR_OPTIONS.PRESET", "model:RobotExpressive.glb", notify=settingsChanged)
     dotsTheme = _config_property(str, "AVATAR_OPTIONS.DOTS_THEME", "emerald", notify=settingsChanged)
     avatarGuiMode = _config_property(str, "AVATAR_OPTIONS.GUI_MODE", "anime", notify=settingsChanged)
     avatarWidgetSize = _config_property(int, "AVATAR_OPTIONS.WIDGET_SIZE", 320, notify=settingsChanged, coerce_int=True)

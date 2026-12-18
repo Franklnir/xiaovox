@@ -67,7 +67,7 @@ class GuiViewManager(QObject):
         """Apply AVATAR_OPTIONS directly from SettingsModel / ConfigManager to the Qt window."""
         try:
             sm = self._settings.ensure_model()
-            preset = str(sm.avatarPreset or "model:Rose_Female.vrm")
+            preset = str(sm.avatarPreset or "model:RobotExpressive.glb")
             dots_theme = str(sm.dotsTheme or "emerald")
             custom_url = str(sm.avatarCustomModelUrl or "")
             gui_mode = str(sm.avatarGuiMode or "anime")
@@ -106,7 +106,7 @@ class GuiViewManager(QObject):
             settings_model.configSaved.connect(self._apply_avatar_settings)
             self._main_model.set_avatar_url(
                 self._avatar_service.get_preset_url(
-                    str(settings_model.avatarPreset or "model:Rose_Female.vrm"),
+                    str(settings_model.avatarPreset or "model:RobotExpressive.glb"),
                     str(settings_model.dotsTheme or "emerald"),
                     str(settings_model.avatarCustomModelUrl or ""),
                 )

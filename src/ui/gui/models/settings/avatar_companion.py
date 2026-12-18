@@ -17,11 +17,51 @@ logger = get_logger()
 _CURATED_CC0_MODELS: list[dict[str, str]] = [
     {
         "id": "robot_expressive",
-        "name": "RobotExpressive (3D Robot)",
+        "name": "Expressive Bot (Animated 3D Robot)",
         "category": "Robot · 3D GLB",
         "license": "CC0 1.0 (Three.js / Tomas Laulhe)",
         "filename": "RobotExpressive.glb",
         "url": "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb",
+    },
+    {
+        "id": "cute_robot",
+        "name": "Nova (Cute Teal-White 3D Robot)",
+        "category": "Robot · 3D GLB",
+        "license": "CC0 1.0 (Mint Free 3D Models)",
+        "filename": "CuteRobot.glb",
+        "url": "https://mint.gg/free-3d-models/download/cute-robot-character.glb",
+    },
+    {
+        "id": "cute_companion",
+        "name": "Buddy (Cute Companion 3D Robot)",
+        "category": "Robot · 3D GLB",
+        "license": "CC0 1.0 (Mint Free 3D Models)",
+        "filename": "CuteCompanion.glb",
+        "url": "https://mint.gg/free-3d-models/download/cute-companion-robot.glb",
+    },
+    {
+        "id": "chibi_robot",
+        "name": "Chibi (Mini Cute 3D Robot)",
+        "category": "Robot · 3D GLB",
+        "license": "CC0 1.0 (Mint Free 3D Models)",
+        "filename": "ChibiRobot.glb",
+        "url": "https://mint.gg/free-3d-models/download/chibi-robot-character.glb",
+    },
+    {
+        "id": "cartoon_blue_robot",
+        "name": "Bloo (Glossy Blue 3D Robot)",
+        "category": "Robot · 3D GLB",
+        "license": "CC0 1.0 (Mint Free 3D Models)",
+        "filename": "CartoonBlueRobot.glb",
+        "url": "https://mint.gg/free-3d-models/download/cartoon-blue-robot.glb",
+    },
+    {
+        "id": "cartoon_yellow_robot",
+        "name": "Sunny (Glossy Yellow 3D Robot)",
+        "category": "Robot · 3D GLB",
+        "license": "CC0 1.0 (Mint Free 3D Models)",
+        "filename": "CartoonYellowRobot.glb",
+        "url": "https://mint.gg/free-3d-models/download/cartoon-yellow-robot.glb",
     },
 ]
 
