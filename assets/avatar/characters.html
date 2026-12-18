@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XiaoVox Characters</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="charCanvas"></canvas>
+  <script>
+    (() => {
+      const canvas = document.getElementById("charCanvas");
+      const ctx = canvas.getContext("2d");
+      const params = new URLSearchParams(window.location.search);
+
+      const state = {
+        preset: params.get("preset") || "anime_male", // anime_male | robot_2d | cyber_cat
+        emotion: "neutral",
+        deviceState: "idle", // idle | listening | speaking | thinking
+        pointerX: 0,
+        pointerY: 0,
+        pokeEnergy: 0,
+        blinkTimer: 0,
+        blinkOpen: 1,
+        t: 0,
+      };
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = canvas.clientWidth || 300;
+        const h = canvas.clientHeight || 300;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      function accentColor() {
+        if (state.deviceState === "listening") return "#10b981";
+        if (state.deviceState === "speaking") return "#38bdf8";
+        if (state.deviceState === "thinking" || state.emotion === "thinking") return "#a78bfa";
+        if (state.emotion === "angry") return "#f87171";
+        if (state.emotion === "happy" || state.emotion === "laughing") return "#34d399";
+        return "#38bdf8";
+      }
+
+      function drawStatusHalo(cx, cy, r, accent) {
+        const active = state.deviceState === "listening" || state.deviceState === "speaking";
+        if (!active && state.pokeEnergy < 0.05) return;
+        ctx.save();
+        ctx.strokeStyle = accent;
+        ctx.globalAlpha = active ? (0.35 + 0.25 * Math.sin(state.t * 5)) : state.pokeEnergy * 0.6;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r + Math.sin(state.t * 4) * 5 + state.pokeEnergy * 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawAnimeMale(w, h) {
+        const cx = w / 2 + state.pointerX * 6;
+        const bob = Math.sin(state.t * 2.2) * 4 - state.pokeEnergy * 8;
+        const cy = h * 0.52 + bob;
+        const s = Math.min(w, h) / 280;
+        const accent = accentColor();
+
+        drawStatusHalo(cx, cy, 108 * s, accent);
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(s, s);
+
+        // Hoodie shoulders
+        ctx.fillStyle = "#1e293b";
+        ctx.beginPath();
+        ctx.roundRect(-64, 52, 128, 66, 30);
+        ctx.fill();
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-24, 54);
+        ctx.lineTo(0, 80);
+        ctx.lineTo(24, 54);
+        ctx.stroke();
+
+        // Neck
+        ctx.fillStyle = "#f1c8a8";
+        ctx.fillRect(-16, 36, 32, 26);
+
+        // Back hair
+        ctx.fillStyle = "#18181b";
+        ctx.beginPath();
+        ctx.arc(0, -14, 68, Math.PI * 0.85, Math.PI * 2.15);
+        ctx.fill();
+
+        // Face
+        ctx.fillStyle = "#fde2cc";
+        ctx.beginPath();
+        ctx.moveTo(-50, -22);
+        ctx.quadraticCurveTo(-52, 34, 0, 50);
+        ctx.quadraticCurveTo(52, 34, 50, -22);
+        ctx.quadraticCurveTo(48, -68, 0, -68);
+        ctx.quadraticCurveTo(-48, -68, -50, -22);
+        ctx.fill();
+
+        // Spiky anime bangs
+        ctx.fillStyle = "#18181b";
+        ctx.beginPath();
+        ctx.moveTo(-66, -14);
+        ctx.quadraticCurveTo(-60, -84, 0, -84);
+        ctx.quadraticCurveTo(64, -84, 66, -14);
+        ctx.lineTo(44, -26);
+        ctx.lineTo(34, -8);
+        ctx.lineTo(18, -32);
+        ctx.lineTo(4, -6);
+        ctx.lineTo(-10, -34);
+        ctx.lineTo(-28, -8);
+        ctx.lineTo(-42, -28);
+        ctx.closePath();
+        ctx.fill();
+
+        // Eyes
+        const eyeY = 2;
+        const eyeH = Math.max(2, 14 * state.blinkOpen);
+        const lookX = state.pointerX * 4;
+        const lookY = state.pointerY * 2;
+        [-22, 22].forEach((ex) => {
+          if (state.emotion === "happy" || state.emotion === "laughing") {
+            ctx.strokeStyle = "#18181b";
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.arc(ex, eyeY + 2, 11, Math.PI * 1.1, Math.PI * 1.9);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.ellipse(ex, eyeY, 13, eyeH, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = accent;
+            ctx.beginPath();
+            ctx.ellipse(ex + lookX, eyeY + lookY, 7.5, Math.min(eyeH, 9), 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#09090b";
+            ctx.beginPath();
+            ctx.ellipse(ex + lookX, eyeY + lookY, 4, Math.min(eyeH, 5), 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(ex + lookX - 3, eyeY + lookY - 3, 2.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Eyebrows
+          ctx.strokeStyle = "#18181b";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          const tilt = state.emotion === "angry" ? (ex < 0 ? 5 : -5) : (state.emotion === "thinking" && ex > 0 ? -4 : 0);
+          ctx.moveTo(ex - 12, eyeY - 17 - tilt);
+          ctx.lineTo(ex + 12, eyeY - 17 + tilt);
+          ctx.stroke();
+        });
+
+        // Mouth (lip-sync)
+        const speaking = state.deviceState === "speaking";
+        const mouthOpen = speaking ? (6 + Math.abs(Math.sin(state.t * 14)) * 11) : 0;
+        ctx.strokeStyle = "#7c2d12";
+        ctx.fillStyle = "#be123c";
+        ctx.lineWidth = 2.6;
+        if (speaking) {
+          ctx.beginPath();
+          ctx.ellipse(0, 29, 10, mouthOpen * 0.65, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (state.emotion === "happy" || state.emotion === "laughing") {
+          ctx.beginPath();
+          ctx.arc(0, 24, 11, 0.15 * Math.PI, 0.85 * Math.PI);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(-9, 28);
+          ctx.quadraticCurveTo(0, 31, 9, 28);
+          ctx.stroke();
+        }
+
+        // Headphones
+        ctx.fillStyle = "#27272a";
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2.5;
+        [-56, 56].forEach((hx) => {
+          ctx.beginPath();
+          ctx.roundRect(hx - 8, -14, 16, 36, 8);
+          ctx.fill();
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+
+      function drawRobot(w, h) {
+        const cx = w / 2 + state.pointerX * 7;
+        const bob = Math.sin(state.t * 2.5) * 6 - state.pokeEnergy * 10;
+        const cy = h * 0.52 + bob;
+        const s = Math.min(w, h) / 280;
+        const accent = accentColor();
+        const active = state.deviceState === "speaking" || state.deviceState === "listening";
+
+        drawStatusHalo(cx, cy, 102 * s, accent);
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(s, s);
+
+        // Antenna
+        ctx.strokeStyle = "#71717a";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(0, -68);
+        ctx.lineTo(0, -96);
+        ctx.stroke();
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(0, -100, 9 + (active ? Math.sin(state.t * 8) * 2.5 : 0), 0, Math.PI * 2);
+        ctx.fill();
+
+        // Side ears
+        ctx.fillStyle = "#3f3f46";
+        ctx.beginPath();
+        ctx.roundRect(-84, -22, 16, 44, 8);
+        ctx.roundRect(68, -22, 16, 44, 8);
+        ctx.fill();
+
+        // Robot head shell
+        ctx.fillStyle = "#f4f4f5";
+        ctx.strokeStyle = "#d4d4d8";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(-72, -68, 144, 126, 34);
+        ctx.fill();
+        ctx.stroke();
+
+        // Dark visor screen
+        ctx.fillStyle = "#09090b";
+        ctx.beginPath();
+        ctx.roundRect(-56, -46, 112, 82, 20);
+        ctx.fill();
+
+        // LED Eyes
+        const lookX = state.pointerX * 6;
+        const lookY = state.pointerY * 4;
+        ctx.fillStyle = accent;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 5;
+        ctx.lineCap = "round";
+        const eyeH = Math.max(3, 18 * state.blinkOpen);
+        [-24, 24].forEach((ex) => {
+          if (state.emotion === "happy" || state.emotion === "laughing") {
+            ctx.beginPath();
+            ctx.arc(ex + lookX, -10 + lookY, 12, Math.PI * 1.15, Math.PI * 1.85);
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.roundRect(ex - 11 + lookX, -10 - eyeH / 2 + lookY, 22, eyeH, 8);
+            ctx.fill();
+          }
+        });
+
+        // LED equalizer mouth
+        const bars = 5;
+        for (let i = 0; i < bars; i++) {
+          const bx = (i - 2) * 12;
+          const bh = state.deviceState === "speaking"
+            ? 5 + Math.abs(Math.sin(state.t * 13 + i * 1.2)) * 16
+            : state.deviceState === "listening"
+              ? 4 + Math.abs(Math.sin(state.t * 6 + i * 0.8)) * 9
+              : 4;
+          ctx.beginPath();
+          ctx.roundRect(bx - 3, 20 - bh / 2, 6, bh, 3);
+          ctx.fill();
+        }
+
+        // Hover base
+        ctx.fillStyle = "#27272a";
+        ctx.beginPath();
+        ctx.ellipse(0, 76, 42, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawCyberCat(w, h) {
+        const cx = w / 2 + state.pointerX * 7;
+        const bob = Math.sin(state.t * 2.6) * 5 - state.pokeEnergy * 9;
+        const cy = h * 0.54 + bob;
+        const s = Math.min(w, h) / 280;
+        const accent = accentColor();
+        const earTwitch = Math.sin(state.t * 3.2) * 0.06 + state.pokeEnergy * 0.25;
+
+        drawStatusHalo(cx, cy, 100 * s, accent);
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(s, s);
+
+        // Ears
+        [-1, 1].forEach((dir) => {
+          ctx.save();
+          ctx.translate(dir * 42, -46);
+          ctx.rotate(dir * (0.22 + earTwitch));
+          ctx.fillStyle = "#27272a";
+          ctx.beginPath();
+          ctx.moveTo(0, -44);
+          ctx.lineTo(-26, 12);
+          ctx.lineTo(26, 12);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = accent;
+          ctx.beginPath();
+          ctx.moveTo(0, -28);
+          ctx.lineTo(-13, 6);
+          ctx.lineTo(13, 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        });
+
+        // Cat head
+        ctx.fillStyle = "#18181b";
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 74, 62, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Eyes
+        const eyeH = Math.max(2.5, 16 * state.blinkOpen);
+        const lookX = state.pointerX * 5;
+        const lookY = state.pointerY * 3;
+        [-26, 26].forEach((ex) => {
+          ctx.fillStyle = accent;
+          ctx.beginPath();
+          ctx.ellipse(ex + lookX, -6 + lookY, 13, eyeH, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#09090b";
+          ctx.beginPath();
+          ctx.ellipse(ex + lookX, -6 + lookY, 4.5, Math.min(eyeH, 10), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(ex + lookX - 3, -10 + lookY, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Nose & cat mouth (:3)
+        ctx.fillStyle = "#fb7185";
+        ctx.beginPath();
+        ctx.moveTo(0, 12);
+        ctx.lineTo(-6, 6);
+        ctx.lineTo(6, 6);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "#f4f4f5";
+        ctx.lineWidth = 2.6;
+        if (state.deviceState === "speaking") {
+          const open = 4 + Math.abs(Math.sin(state.t * 14)) * 9;
+          ctx.fillStyle = "#fb7185";
+          ctx.beginPath();
+          ctx.ellipse(0, 22, 9, open * 0.7, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(-7, 17, 7, 0.1 * Math.PI, 0.9 * Math.PI);
+          ctx.arc(7, 17, 7, 0.1 * Math.PI, 0.9 * Math.PI);
+          ctx.stroke();
+        }
+
+        // Whiskers
+        ctx.strokeStyle = "#71717a";
+        ctx.lineWidth = 2;
+        [-1, 1].forEach((dir) => {
+          ctx.beginPath();
+          ctx.moveTo(dir * 52, 4);
+          ctx.lineTo(dir * 82, -2);
+          ctx.moveTo(dir * 54, 14);
+          ctx.lineTo(dir * 84, 16);
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+
+      function frame() {
+        state.t += 0.028;
+        state.pokeEnergy *= 0.91;
+        state.blinkTimer += 0.028;
+        if (state.blinkTimer > 3.6) {
+          const b = state.blinkTimer - 3.6;
+          if (b < 0.14) state.blinkOpen = Math.abs(1 - (b / 0.07));
+          else { state.blinkOpen = 1; state.blinkTimer = 0; }
+        }
+
+        const w = canvas.clientWidth || 300;
+        const h = canvas.clientHeight || 300;
+        ctx.clearRect(0, 0, w, h);
+
+        if (state.preset === "robot_2d") drawRobot(w, h);
+        else if (state.preset === "cyber_cat") drawCyberCat(w, h);
+        else drawAnimeMale(w, h);
+
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+
+      window.xiaovoxAvatar = {
+        setState(next) {
+          if (!next) return;
+          if (next.emotion) state.emotion = String(next.emotion).toLowerCase();
+          if (next.deviceState) state.deviceState = String(next.deviceState).toLowerCase();
+          if (next.preset) state.preset = String(next.preset).toLowerCase();
+        },
+        setPreset(preset) { if (preset) state.preset = String(preset).toLowerCase(); },
+        loadExternalModel() {},
+        resetToBuiltIn() { state.emotion = "neutral"; },
+        setPointer(nx, ny) { state.pointerX = Number(nx) || 0; state.pointerY = Number(ny) || 0; },
+        poke() { state.pokeEnergy = 1.0; },
+      };
+    })();
+  </script>
+</body>
+</html>

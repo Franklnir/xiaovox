@@ -1,0 +1,64 @@
+{
+  "entry": "main.py",
+  "name": "xiaovox",
+  "display_name": "XiaoVox",
+  "version": "2.2.2",
+  "icon": "assets/icon.png",
+  "pyinstaller": {
+    "onefile": false,
+    "windowed": true,
+    "add_data": [
+      "models:models",
+      "scripts:scripts",
+      "src:src",
+      "libs:libs",
+      "assets:assets"
+    ],
+    "clean": true,
+    "noconfirm": true
+  },
+  "platforms": {
+    "macos": {
+      "bundle_identifier": "com.xiaovox.app",
+      "minimum_system_version": "10.13",
+      "category": "public.app-category.productivity",
+      "microphone_usage_description": "XiaoVox requires microphone access for voice interaction.",
+      "speech_recognition_usage_description": "XiaoVox uses speech recognition to understand voice commands.",
+      "camera_usage_description": "XiaoVox requires camera access for vision and photo tools.",
+      "copyright": "Copyright (c) 2025 Junsen; Copyright (c) 2026 XiaoVox Contributors (MIT License).",
+      "dmg": {
+        "volname": "XiaoVox Installer",
+        "window_size": [
+          600,
+          450
+        ],
+        "icon_size": 100,
+        "format": "UDZO"
+      }
+    },
+    "windows": {
+      "inno_setup": {
+        "create_desktop_icon": true,
+        "create_start_menu_icon": true,
+        "allow_run_after_install": true,
+        "languages": [
+          "english"
+        ]
+      },
+      "pyinstaller": {
+        "contents_directory": "."
+      }
+    },
+    "linux": {
+      "deb": {
+        "package": "xiaovox",
+        "section": "utils",
+        "priority": "optional",
+        "desktop_entry": true,
+        "categories": [
+          "Utility"
+        ]
+      }
+    }
+  }
+}

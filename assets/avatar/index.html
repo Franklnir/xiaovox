@@ -1,0 +1,1317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XiaoVox Anime Avatar</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    }
+    #stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #animeCanvas, #externalContainer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    #externalContainer {
+      display: none;
+    }
+    #externalContainer canvas {
+      width: 100% !important;
+      height: 100% !important;
+      display: block;
+    }
+    #toast {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(29, 33, 41, 0.72);
+      color: #fff;
+      font-size: 11px;
+      letter-spacing: 0.2px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      white-space: nowrap;
+      max-width: 90%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #toast.visible {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="animeCanvas"></canvas>
+    <div id="externalContainer"></div>
+    <div id="toast"></div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("animeCanvas");
+      const ctx = canvas.getContext("2d");
+      const externalContainer = document.getElementById("externalContainer");
+      const toastEl = document.getElementById("toast");
+
+      const state = {
+        emotion: "neutral",
+        deviceState: "idle", // idle | listening | speaking | notifying
+        ttsText: "",
+        transparent: true,
+        mode: "builtin", // builtin | vrm | live2d
+        pointerX: 0,
+        pointerY: 0,
+        targetPointerX: 0,
+        targetPointerY: 0,
+        blink: 0, // 0 = open, 1 = closed
+        nextBlinkAt: performance.now() + 2200,
+        blinkPhase: 0,
+        mouthOpen: 0,
+        mouthWidth: 0,
+        headTilt: 0,
+        headNod: 0,
+        hairSwing: 0,
+        hairVel: 0,
+        pokeBoost: 0,
+        particles: [],
+        lastTime: performance.now(),
+        vrmController: null,
+        live2dController: null,
+      };
+
+      const EMOTION_CONFIG = {
+        neutral:     { browY: 0,    browTilt: 0,     eyeScaleY: 1.0,  eyeStyle: "normal",   mouth: "smileSoft", blush: 0.28, aura: "#3B82F6", effect: null },
+        happy:       { browY: -4,   browTilt: -0.06, eyeScaleY: 1.05, eyeStyle: "happy",    mouth: "smileBig",  blush: 0.55, aura: "#22C55E", effect: "sparkles" },
+        laughing:    { browY: -6,   browTilt: -0.1,  eyeScaleY: 0.2,  eyeStyle: "crescent", mouth: "laugh",     blush: 0.65, aura: "#F59E0B", effect: "sparkles" },
+        loving:      { browY: -4,   browTilt: -0.12, eyeScaleY: 1.08, eyeStyle: "heart",    mouth: "smileCat",  blush: 0.85, aura: "#EC4899", effect: "hearts" },
+        kissy:       { browY: -3,   browTilt: -0.08, eyeScaleY: 0.4,  eyeStyle: "wink",     mouth: "kiss",      blush: 0.8,  aura: "#EC4899", effect: "hearts" },
+        winking:     { browY: -3,   browTilt: -0.08, eyeScaleY: 1.0,  eyeStyle: "wink",     mouth: "smileCat",  blush: 0.5,  aura: "#6366F1", effect: "sparkles" },
+        sad:         { browY: 3,    browTilt: 0.24,  eyeScaleY: 0.88, eyeStyle: "teary",    mouth: "frown",     blush: 0.2,  aura: "#60A5FA", effect: null },
+        crying:      { browY: 5,    browTilt: 0.3,   eyeScaleY: 0.72, eyeStyle: "crying",   mouth: "wavy",      blush: 0.45, aura: "#38BDF8", effect: "tears" },
+        angry:       { browY: 6,    browTilt: -0.34, eyeScaleY: 0.82, eyeStyle: "sharp",    mouth: "angry",     blush: 0.35, aura: "#EF4444", effect: "anger" },
+        surprised:   { browY: -8,   browTilt: 0.04,  eyeScaleY: 1.18, eyeStyle: "wide",     mouth: "openO",     blush: 0.35, aura: "#F97316", effect: "exclaim" },
+        shocked:     { browY: -10,  browTilt: 0.12,  eyeScaleY: 1.24, eyeStyle: "shock",    mouth: "shock",     blush: 0.15, aura: "#EF4444", effect: "exclaim" },
+        thinking:    { browY: -2,   browTilt: 0.14,  eyeScaleY: 0.9,  eyeStyle: "lookup",   mouth: "hmm",       blush: 0.22, aura: "#8B5CF6", effect: "think" },
+        confused:    { browY: 0,    browTilt: 0.22,  eyeScaleY: 0.95, eyeStyle: "spiral",   mouth: "wavy",      blush: 0.3,  aura: "#A855F7", effect: "question" },
+        embarrassed: { browY: 2,    browTilt: 0.2,   eyeScaleY: 0.88, eyeStyle: "shy",      mouth: "wavy",      blush: 0.95, aura: "#FB7185", effect: "sweat" },
+        confident:   { browY: -3,   browTilt: -0.18, eyeScaleY: 0.92, eyeStyle: "sharp",    mouth: "smirk",     blush: 0.3,  aura: "#0EA5E9", effect: "sparkles" },
+        cool:        { browY: -2,   browTilt: -0.15, eyeScaleY: 0.86, eyeStyle: "cool",     mouth: "smirk",     blush: 0.18, aura: "#06B6D4", effect: null },
+        delicious:   { browY: -4,   browTilt: -0.05, eyeScaleY: 0.3,  eyeStyle: "crescent", mouth: "lick",      blush: 0.65, aura: "#F59E0B", effect: "sparkles" },
+        funny:       { browY: -4,   browTilt: -0.1,  eyeScaleY: 1.0,  eyeStyle: "wink",     mouth: "tongue",    blush: 0.55, aura: "#10B981", effect: "sparkles" },
+        relaxed:     { browY: 1,    browTilt: 0.04,  eyeScaleY: 0.55, eyeStyle: "relaxed",  mouth: "smileSoft", blush: 0.35, aura: "#14B8A6", effect: null },
+        silly:       { browY: -3,   browTilt: 0.16,  eyeScaleY: 1.05, eyeStyle: "wink",     mouth: "tongue",    blush: 0.6,  aura: "#F43F5E", effect: "sparkles" },
+        sleepy:      { browY: 4,    browTilt: 0.08,  eyeScaleY: 0.28, eyeStyle: "sleepy",   mouth: "yawn",      blush: 0.35, aura: "#818CF8", effect: "zzz" },
+      };
+
+      function showToast(msg, durationMs = 2400) {
+        if (!msg) return;
+        toastEl.textContent = msg;
+        toastEl.classList.add("visible");
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => toastEl.classList.remove("visible"), durationMs);
+      }
+
+      function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(canvas.clientWidth, 1);
+        const h = Math.max(canvas.clientHeight, 1);
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+      }
+
+      function spawnParticles(kind, count = 4, originX = 0, originY = -60) {
+        for (let i = 0; i < count; i++) {
+          state.particles.push({
+            kind,
+            x: originX + (Math.random() - 0.5) * 140,
+            y: originY + (Math.random() - 0.5) * 70,
+            vx: (Math.random() - 0.5) * 28,
+            vy: -24 - Math.random() * 34,
+            life: 1.0,
+            size: 8 + Math.random() * 8,
+            rot: (Math.random() - 0.5) * 0.6,
+          });
+        }
+      }
+
+      function getEmotionConfig() {
+        return EMOTION_CONFIG[state.emotion] || EMOTION_CONFIG.neutral;
+      }
+
+      // Pointer tracking & interactive tap
+      window.addEventListener("pointermove", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        state.targetPointerX = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width - 0.5) * 2));
+        state.targetPointerY = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height - 0.5) * 2));
+      });
+      window.addEventListener("pointerleave", () => {
+        state.targetPointerX = 0;
+        state.targetPointerY = 0;
+      });
+      canvas.addEventListener("pointerdown", () => {
+        state.pokeBoost = 1.0;
+        state.hairVel += (Math.random() > 0.5 ? 1 : -1) * 0.45;
+        spawnParticles(state.emotion === "loving" ? "heart" : "sparkle", 6, 0, -40);
+      });
+
+      function update(dt, now) {
+        // Smooth gaze tracking
+        state.pointerX += (state.targetPointerX - state.pointerX) * Math.min(1, dt * 8);
+        state.pointerY += (state.targetPointerY - state.pointerY) * Math.min(1, dt * 8);
+
+        // Blinking
+        if (now >= state.nextBlinkAt && state.blinkPhase === 0) {
+          state.blinkPhase = 1;
+        }
+        if (state.blinkPhase === 1) {
+          state.blink += dt * 14;
+          if (state.blink >= 1) {
+            state.blink = 1;
+            state.blinkPhase = 2;
+          }
+        } else if (state.blinkPhase === 2) {
+          state.blink -= dt * 11;
+          if (state.blink <= 0) {
+            state.blink = 0;
+            state.blinkPhase = 0;
+            state.nextBlinkAt = now + 2000 + Math.random() * 2800;
+          }
+        }
+
+        // Poke decay
+        state.pokeBoost = Math.max(0, state.pokeBoost - dt * 2.2);
+
+        // Lip-sync animation while speaking or notifying (smooth, natural cadence)
+        const speaking = state.deviceState === "speaking" || state.deviceState === "notifying";
+        const listening = state.deviceState === "listening";
+        if (speaking) {
+          const syllable =
+            0.42 +
+            0.30 * Math.sin(now * 0.0095) +
+            0.18 * Math.sin(now * 0.0155 + 1.1) +
+            0.10 * Math.cos(now * 0.0062);
+          const targetMouth = Math.max(0.06, Math.min(0.92, syllable));
+          state.mouthOpen += (targetMouth - state.mouthOpen) * Math.min(1, dt * 11);
+          state.mouthWidth += (0.55 + 0.22 * Math.cos(now * 0.0075) - state.mouthWidth) * Math.min(1, dt * 8);
+        } else {
+          state.mouthOpen += (0 - state.mouthOpen) * Math.min(1, dt * 10);
+          state.mouthWidth += (0 - state.mouthWidth) * Math.min(1, dt * 8);
+        }
+
+        // Head tilt / nod & damped hair spring physics (no jitter)
+        const targetTilt =
+          state.pointerX * 0.045 +
+          (listening ? 0.055 + 0.025 * Math.sin(now * 0.0018) : 0) +
+          (speaking ? 0.028 * Math.sin(now * 0.0026) : 0) +
+          (state.emotion === "thinking" || state.emotion === "confused" ? 0.065 : 0);
+        state.headTilt += (targetTilt - state.headTilt) * Math.min(1, dt * 4.5);
+
+        const targetNod =
+          Math.sin(now * 0.0016) * 1.8 +
+          (speaking ? Math.sin(now * 0.0048) * 2.2 : 0) +
+          (listening ? Math.sin(now * 0.0024) * 1.4 : 0) -
+          state.pokeBoost * 6;
+        state.headNod += (targetNod - state.headNod) * Math.min(1, dt * 5.5);
+
+        const hairTarget = -state.headTilt * 0.75 + Math.sin(now * 0.0018) * 0.02;
+        const springForce = (hairTarget - state.hairSwing) * 24;
+        state.hairVel = (state.hairVel + springForce * dt) * Math.exp(-7.5 * dt);
+        state.hairSwing += state.hairVel * dt;
+
+        // Ambient emotion particles
+        const cfg = getEmotionConfig();
+        if (cfg.effect && Math.random() < dt * 2.2) {
+          if (cfg.effect === "hearts") spawnParticles("heart", 1, (Math.random() - 0.5) * 120, -65);
+          else if (cfg.effect === "sparkles") spawnParticles("sparkle", 1, (Math.random() - 0.5) * 130, -50);
+          else if (cfg.effect === "zzz") spawnParticles("zzz", 1, 55, -85);
+        }
+
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const p = state.particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= dt * 0.72;
+          if (p.life <= 0) state.particles.splice(i, 1);
+        }
+
+        // Update external VRM if active
+        if (state.mode === "vrm" && state.vrmController) {
+          state.vrmController.update(dt, state);
+        }
+      }
+
+      function drawRoundedEllipse(x, y, rx, ry, rot = 0) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.restore();
+      }
+
+      function drawCharacter(now) {
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const cssW = w / dpr;
+        const cssH = h / dpr;
+        const cfg = getEmotionConfig();
+        const speaking = state.deviceState === "speaking" || state.deviceState === "notifying";
+        const listening = state.deviceState === "listening";
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const scale = Math.min(cssW / 320, cssH / 320);
+        const cx = cssW * 0.5;
+        const cy = cssH * 0.56;
+
+        ctx.translate(cx, cy);
+        ctx.scale(scale, scale);
+
+        // Soft ambient anime halo behind character; active status ring stays visible in transparent mode
+        if (!state.transparent) {
+          const haloPulse = listening
+            ? 1 + 0.05 * Math.sin(now * 0.005)
+            : speaking
+            ? 1 + 0.04 * Math.sin(now * 0.008)
+            : 1 + 0.02 * Math.sin(now * 0.002);
+          const haloR = 132 * haloPulse;
+          const grad = ctx.createRadialGradient(0, -24, 18, 0, -24, haloR);
+          grad.addColorStop(0, cfg.aura + "33");
+          grad.addColorStop(0.65, cfg.aura + "14");
+          grad.addColorStop(1, cfg.aura + "00");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(0, -24, haloR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (listening || speaking) {
+          ctx.save();
+          ctx.strokeStyle = listening ? "rgba(34, 197, 94, 0.55)" : "rgba(56, 189, 248, 0.55)";
+          ctx.lineWidth = 2.6;
+          const ringR = 114 + (listening ? 5 * Math.sin(now * 0.0055) : 4 * state.mouthOpen);
+          ctx.beginPath();
+          ctx.arc(0, -20, ringR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        const breath = Math.sin(now * 0.0024) * 2.6;
+        const bodyY = breath;
+
+        // Back twin-tails (sway with physics)
+        function drawTwinTail(side) {
+          ctx.save();
+          ctx.translate(side * 68, -42 + state.headNod * 0.5);
+          ctx.rotate(side * 0.14 + state.hairSwing * 0.8 + side * Math.sin(now * 0.0028 + side) * 0.03);
+          const hairGrad = ctx.createLinearGradient(0, 0, side * 32, 160);
+          hairGrad.addColorStop(0, "#312E81");
+          hairGrad.addColorStop(0.5, "#4F46E5");
+          hairGrad.addColorStop(1, "#38BDF8");
+          ctx.fillStyle = hairGrad;
+          ctx.strokeStyle = "#1E1B4B";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.bezierCurveTo(side * 42, 24, side * 52, 92, side * 24, 152);
+          ctx.bezierCurveTo(side * 10, 126, side * 6, 138, -side * 4, 142);
+          ctx.bezierCurveTo(side * 10, 86, side * 4, 34, -side * 10, 10);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        drawTwinTail(-1);
+        drawTwinTail(1);
+
+        // Torso / Anime Cyber-Sailor Hoodie
+        ctx.save();
+        ctx.translate(0, 74 + bodyY);
+        const outfitGrad = ctx.createLinearGradient(0, -22, 0, 72);
+        outfitGrad.addColorStop(0, "#FFFFFF");
+        outfitGrad.addColorStop(1, "#E2E8F0");
+        ctx.fillStyle = outfitGrad;
+        ctx.strokeStyle = "#1E293B";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-58, 72);
+        ctx.quadraticCurveTo(-56, 8, -28, -8);
+        ctx.lineTo(28, -8);
+        ctx.quadraticCurveTo(56, 8, 58, 72);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Sailor collar
+        ctx.fillStyle = "#3B82F6";
+        ctx.beginPath();
+        ctx.moveTo(-34, -6);
+        ctx.lineTo(0, 30);
+        ctx.lineTo(34, -6);
+        ctx.lineTo(24, -12);
+        ctx.lineTo(0, 14);
+        ctx.lineTo(-24, -12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Ribbon bow
+        ctx.fillStyle = "#EC4899";
+        ctx.beginPath();
+        ctx.moveTo(0, 22);
+        ctx.lineTo(-16, 13);
+        ctx.lineTo(-13, 29);
+        ctx.closePath();
+        ctx.moveTo(0, 22);
+        ctx.lineTo(16, 13);
+        ctx.lineTo(13, 29);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 22, 5, 0, Math.PI * 2);
+        ctx.fillStyle = "#F472B6";
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Neck & shadow
+        ctx.save();
+        ctx.translate(0, 56 + bodyY * 0.6);
+        ctx.fillStyle = "#FFE0CC";
+        ctx.strokeStyle = "#1E293B";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.roundRect(-12, -16, 24, 30, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#F7C5A8";
+        ctx.beginPath();
+        ctx.ellipse(0, -10, 11, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Head group (rotates & nods)
+        ctx.save();
+        ctx.translate(state.pointerX * 4, -22 + state.headNod);
+        ctx.rotate(state.headTilt);
+
+        // Back hair crown
+        ctx.fillStyle = "#312E81";
+        ctx.strokeStyle = "#1E1B4B";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(0, -8, 74, 72, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Ears
+        for (const side of [-1, 1]) {
+          ctx.fillStyle = "#FFE4D1";
+          ctx.strokeStyle = "#1E293B";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.ellipse(side * 62, 10, 9, 13, side * 0.15, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Face contour (anime chin)
+        const skinGrad = ctx.createLinearGradient(0, -56, 0, 62);
+        skinGrad.addColorStop(0, "#FFF0E5");
+        skinGrad.addColorStop(1, "#FFE0CC");
+        ctx.fillStyle = skinGrad;
+        ctx.strokeStyle = "#1E293B";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-60, -14);
+        ctx.bezierCurveTo(-62, -58, 62, -58, 60, -14);
+        ctx.bezierCurveTo(60, 28, 30, 58, 0, 62);
+        ctx.bezierCurveTo(-30, 58, -60, 28, -60, -14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Cheek blush
+        const blushAlpha = Math.min(0.85, cfg.blush + state.pokeBoost * 0.45);
+        for (const side of [-1, 1]) {
+          const bGrad = ctx.createRadialGradient(side * 34, 18, 2, side * 34, 18, 17);
+          bGrad.addColorStop(0, `rgba(255, 118, 148, ${blushAlpha})`);
+          bGrad.addColorStop(1, "rgba(255, 118, 148, 0)");
+          ctx.fillStyle = bGrad;
+          ctx.beginPath();
+          ctx.ellipse(side * 34, 18, 17, 10, 0, 0, Math.PI * 2);
+          ctx.fill();
+          if (blushAlpha > 0.45) {
+            ctx.strokeStyle = `rgba(244, 63, 94, ${blushAlpha * 0.55})`;
+            ctx.lineWidth = 1.5;
+            for (let k = -1; k <= 1; k++) {
+              ctx.beginPath();
+              ctx.moveTo(side * 34 + k * 5 - 2, 21);
+              ctx.lineTo(side * 34 + k * 5 + 2, 15);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // Eyes
+        function drawEye(side) {
+          const ex = side * 26;
+          const ey = 0;
+          const isWinkClosed = cfg.eyeStyle === "wink" && side === 1;
+          const openFactor = isWinkClosed
+            ? 0.08
+            : Math.max(0.06, cfg.eyeScaleY * (1 - state.blink * 0.94));
+
+          ctx.save();
+          ctx.translate(ex, ey);
+
+          if (cfg.eyeStyle === "crescent" || isWinkClosed || openFactor < 0.22) {
+            // Happy / closed anime arc
+            ctx.strokeStyle = "#1E1B4B";
+            ctx.lineWidth = 3.2;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            if (cfg.eyeStyle === "sleepy" && state.blink < 0.5 && !isWinkClosed) {
+              ctx.arc(0, 2, 12, 0.15 * Math.PI, 0.85 * Math.PI, false);
+            } else {
+              ctx.arc(0, 5, 13, 1.15 * Math.PI, 1.85 * Math.PI, false);
+            }
+            ctx.stroke();
+            ctx.restore();
+            return;
+          }
+
+          // Sclera
+          ctx.save();
+          ctx.scale(1, openFactor);
+          ctx.fillStyle = "#FFFFFF";
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 14.5, 16, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Clip inside eye for iris
+          ctx.clip();
+
+          // Gaze offset
+          const gx = state.pointerX * 3.8 + (cfg.eyeStyle === "lookup" ? -2.5 : 0);
+          const gy = state.pointerY * 3.0 + (cfg.eyeStyle === "lookup" ? -4.5 : 0);
+
+          if (cfg.eyeStyle === "spiral") {
+            ctx.strokeStyle = "#4F46E5";
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            for (let a = 0; a < Math.PI * 5; a += 0.2) {
+              const r = a * 0.72;
+              const sx = gx + Math.cos(a + now * 0.008) * r;
+              const sy = gy + Math.sin(a + now * 0.008) * r;
+              if (a === 0) ctx.moveTo(sx, sy);
+              else ctx.lineTo(sx, sy);
+            }
+            ctx.stroke();
+          } else {
+            // Multi-layer anime iris
+            const irisGrad = ctx.createLinearGradient(gx, gy - 14, gx, gy + 14);
+            if (cfg.eyeStyle === "heart") {
+              irisGrad.addColorStop(0, "#BE185D");
+              irisGrad.addColorStop(0.55, "#EC4899");
+              irisGrad.addColorStop(1, "#FBCFE8");
+            } else {
+              irisGrad.addColorStop(0, "#1E1B4B");
+              irisGrad.addColorStop(0.5, "#4338CA");
+              irisGrad.addColorStop(1, "#38BDF8");
+            }
+            ctx.fillStyle = irisGrad;
+            ctx.beginPath();
+            ctx.ellipse(gx, gy + 1, 10.2, 12.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Pupil
+            ctx.fillStyle = "#0F172A";
+            ctx.beginPath();
+            const pupilR = cfg.eyeStyle === "shock" ? 2.6 : 4.6;
+            ctx.ellipse(gx, gy + 1, pupilR, pupilR * 1.15, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Heart highlight if loving
+            if (cfg.eyeStyle === "heart") {
+              ctx.fillStyle = "#FFF1F2";
+              ctx.beginPath();
+              ctx.arc(gx - 3, gy - 4, 3.2, 0, Math.PI * 2);
+              ctx.arc(gx + 3, gy - 4, 3.2, 0, Math.PI * 2);
+              ctx.moveTo(gx - 6, gy - 3);
+              ctx.lineTo(gx, gy + 4);
+              ctx.lineTo(gx + 6, gy - 3);
+              ctx.fill();
+            } else {
+              // Main specular highlight
+              ctx.fillStyle = "#FFFFFF";
+              ctx.beginPath();
+              ctx.ellipse(gx - 4, gy - 5, 4.0, 4.4, -0.3, 0, Math.PI * 2);
+              ctx.fill();
+              // Secondary highlight
+              ctx.beginPath();
+              ctx.arc(gx + 4.2, gy + 5.2, 2.0, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+
+          // Tears
+          if (cfg.eyeStyle === "teary" || cfg.eyeStyle === "crying") {
+            ctx.fillStyle = "rgba(125, 211, 252, 0.85)";
+            ctx.beginPath();
+            ctx.ellipse(0, 12, 11, 4.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore(); // end sclera scale & clip
+
+          // Upper thick anime eyelash
+          ctx.strokeStyle = "#1E1B4B";
+          ctx.lineWidth = 3.8;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          const topY = -15 * openFactor;
+          ctx.moveTo(-15, topY + 4);
+          ctx.quadraticCurveTo(0, topY - 4, 15, topY + 3);
+          ctx.stroke();
+
+          // Lower subtle lash
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = "#64748B";
+          ctx.beginPath();
+          ctx.arc(0, 2, 13 * openFactor, 0.25 * Math.PI, 0.75 * Math.PI);
+          ctx.stroke();
+
+          // Eyebrow
+          ctx.save();
+          ctx.translate(0, -24 + cfg.browY);
+          ctx.rotate(side * cfg.browTilt);
+          ctx.strokeStyle = "#312E81";
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(-11, 1);
+          ctx.quadraticCurveTo(0, -2.5, 11, 1);
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.restore();
+        }
+        drawEye(-1);
+        drawEye(1);
+
+        // Crying stream
+        if (cfg.effect === "tears") {
+          for (const side of [-1, 1]) {
+            ctx.fillStyle = "rgba(56, 189, 248, 0.75)";
+            ctx.beginPath();
+            const tearLen = 14 + 4 * Math.sin(now * 0.01 + side);
+            ctx.roundRect(side * 26 - 3, 12, 6, tearLen, 3);
+            ctx.fill();
+          }
+        }
+
+        // Tiny anime nose dot
+        ctx.fillStyle = "#E5A58B";
+        ctx.beginPath();
+        ctx.arc(0, 18, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Mouth (lip-sync overrides idle mouth shape smoothly)
+        ctx.save();
+        ctx.translate(0, 34);
+        ctx.strokeStyle = "#9F1239";
+        ctx.lineCap = "round";
+        ctx.lineWidth = 2.2;
+
+        if (state.mouthOpen > 0.06) {
+          const openH = 3 + state.mouthOpen * 12;
+          const openW = 7 + state.mouthWidth * 6;
+          ctx.fillStyle = "#9F1239";
+          ctx.beginPath();
+          ctx.ellipse(0, 0, openW, openH, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Tongue inside open mouth
+          ctx.fillStyle = "#FB7185";
+          ctx.beginPath();
+          ctx.ellipse(0, openH * 0.35, openW * 0.65, openH * 0.45, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#7F1D1D";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, openW, openH, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          switch (cfg.mouth) {
+            case "smileBig":
+            case "laugh":
+              ctx.fillStyle = "#FB7185";
+              ctx.beginPath();
+              ctx.moveTo(-10, -2);
+              ctx.quadraticCurveTo(0, 12, 10, -2);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              break;
+            case "smileCat":
+              ctx.beginPath();
+              ctx.moveTo(-9, -1);
+              ctx.quadraticCurveTo(-4.5, 5, 0, 0);
+              ctx.quadraticCurveTo(4.5, 5, 9, -1);
+              ctx.stroke();
+              break;
+            case "frown":
+            case "angry":
+              ctx.beginPath();
+              ctx.arc(0, 6, 8, 1.2 * Math.PI, 1.8 * Math.PI);
+              ctx.stroke();
+              break;
+            case "wavy":
+              ctx.beginPath();
+              ctx.moveTo(-9, 1);
+              ctx.bezierCurveTo(-4, -3, -1, 4, 3, 0);
+              ctx.quadraticCurveTo(7, -3, 10, 2);
+              ctx.stroke();
+              break;
+            case "openO":
+            case "shock":
+            case "yawn":
+              ctx.fillStyle = "#9F1239";
+              ctx.beginPath();
+              ctx.ellipse(0, 1, cfg.mouth === "shock" ? 7 : 5.5, cfg.mouth === "shock" ? 9 : 7, 0, 0, Math.PI * 2);
+              ctx.fill();
+              break;
+            case "tongue":
+              ctx.beginPath();
+              ctx.moveTo(-8, -1);
+              ctx.quadraticCurveTo(0, 4, 8, -1);
+              ctx.stroke();
+              ctx.fillStyle = "#FB7185";
+              ctx.beginPath();
+              ctx.arc(2, 4, 4.5, 0, Math.PI);
+              ctx.fill();
+              ctx.stroke();
+              break;
+            case "kiss":
+              ctx.beginPath();
+              ctx.moveTo(-4, -2);
+              ctx.lineTo(2, 0);
+              ctx.lineTo(-4, 2);
+              ctx.stroke();
+              break;
+            case "hmm":
+              ctx.beginPath();
+              ctx.moveTo(-6, 1);
+              ctx.lineTo(6, -1);
+              ctx.stroke();
+              break;
+            case "smirk":
+              ctx.beginPath();
+              ctx.moveTo(-7, 1);
+              ctx.quadraticCurveTo(2, 4, 9, -2);
+              ctx.stroke();
+              break;
+            default:
+              ctx.beginPath();
+              ctx.arc(0, -3, 8, 0.22 * Math.PI, 0.78 * Math.PI);
+              ctx.stroke();
+              break;
+          }
+        }
+        ctx.restore();
+
+        // Front bangs + side locks
+        const bangsGrad = ctx.createLinearGradient(0, -76, 0, 18);
+        bangsGrad.addColorStop(0, "#312E81");
+        bangsGrad.addColorStop(0.7, "#4338CA");
+        bangsGrad.addColorStop(1, "#6366F1");
+        ctx.fillStyle = bangsGrad;
+        ctx.strokeStyle = "#1E1B4B";
+        ctx.lineWidth = 2.4;
+
+        // Left & right face-framing locks
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(side * 58, -30);
+          ctx.bezierCurveTo(side * 72, 10, side * 66, 54, side * 46, 74);
+          ctx.bezierCurveTo(side * 52, 40, side * 52, 12, side * 48, -14);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Bangs crown
+        ctx.beginPath();
+        ctx.moveTo(-64, -14);
+        ctx.bezierCurveTo(-66, -72, 66, -72, 64, -14);
+        ctx.lineTo(50, -6);
+        ctx.lineTo(36, -24);
+        ctx.lineTo(20, -4);
+        ctx.lineTo(6, -26);
+        ctx.lineTo(-8, -3);
+        ctx.lineTo(-24, -24);
+        ctx.lineTo(-42, -5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Hair highlight ribbon
+        ctx.strokeStyle = "rgba(165, 243, 252, 0.55)";
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(0, -26, 42, 1.18 * Math.PI, 1.48 * Math.PI);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, -26, 42, 1.56 * Math.PI, 1.82 * Math.PI);
+        ctx.stroke();
+
+        // Hair clips / Cyber-headphones
+        for (const side of [-1, 1]) {
+          ctx.fillStyle = listening ? "#22C55E" : "#38BDF8";
+          ctx.strokeStyle = "#0F172A";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.roundRect(side * 63 - 7, -14, 14, 28, 7);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Bouncy Ahoge (antenna strand)
+        ctx.save();
+        ctx.translate(0, -68);
+        ctx.rotate(state.hairSwing * 1.3 + (listening ? 0.16 * Math.sin(now * 0.01) : 0));
+        ctx.strokeStyle = "#1E1B4B";
+        ctx.fillStyle = "#4338CA";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(0, 4);
+        ctx.bezierCurveTo(-12, -26, 20, -34, 26, -14);
+        ctx.bezierCurveTo(10, -22, 0, -10, 4, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Emotion icon overlays
+        if (cfg.effect === "anger") {
+          ctx.save();
+          ctx.translate(38, -34);
+          ctx.strokeStyle = "#EF4444";
+          ctx.lineWidth = 3;
+          for (let a = 0; a < 4; a++) {
+            ctx.rotate(Math.PI / 2);
+            ctx.beginPath();
+            ctx.arc(6, 6, 4, Math.PI, 1.5 * Math.PI);
+            ctx.stroke();
+          }
+          ctx.restore();
+        } else if (cfg.effect === "sweat") {
+          ctx.fillStyle = "#38BDF8";
+          ctx.strokeStyle = "#0284C7";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(46, -24);
+          ctx.quadraticCurveTo(54, -10, 46, -6);
+          ctx.quadraticCurveTo(38, -10, 46, -24);
+          ctx.fill();
+          ctx.stroke();
+        } else if (cfg.effect === "question") {
+          ctx.fillStyle = "#A855F7";
+          ctx.font = "bold 24px sans-serif";
+          ctx.fillText("?", 56, -50);
+        } else if (cfg.effect === "exclaim") {
+          ctx.fillStyle = "#F97316";
+          ctx.font = "bold 26px sans-serif";
+          ctx.fillText("!", 56, -50);
+        } else if (cfg.effect === "think") {
+          ctx.fillStyle = "#8B5CF6";
+          ctx.beginPath();
+          ctx.arc(54, -44, 4, 0, Math.PI * 2);
+          ctx.arc(62, -55, 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore(); // end head
+
+        // Particles
+        for (const p of state.particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          if (p.kind === "heart") {
+            ctx.fillStyle = "#EC4899";
+            const s = p.size * 0.55;
+            ctx.beginPath();
+            ctx.moveTo(0, s);
+            ctx.bezierCurveTo(-s * 1.6, -s * 0.4, -s * 0.6, -s * 1.5, 0, -s * 0.5);
+            ctx.bezierCurveTo(s * 0.6, -s * 1.5, s * 1.6, -s * 0.4, 0, s);
+            ctx.fill();
+          } else if (p.kind === "zzz") {
+            ctx.fillStyle = "#818CF8";
+            ctx.font = `bold ${Math.round(p.size + 4)}px sans-serif`;
+            ctx.fillText("Z", 0, 0);
+          } else {
+            ctx.fillStyle = "#FACC15";
+            const s = p.size * 0.6;
+            ctx.beginPath();
+            ctx.moveTo(0, -s);
+            ctx.lineTo(s * 0.3, -s * 0.3);
+            ctx.lineTo(s, 0);
+            ctx.lineTo(s * 0.3, s * 0.3);
+            ctx.lineTo(0, s);
+            ctx.lineTo(-s * 0.3, s * 0.3);
+            ctx.lineTo(-s, 0);
+            ctx.lineTo(-s * 0.3, -s * 0.3);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      function tick(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - state.lastTime) / 1000));
+        state.lastTime = now;
+        resizeCanvas();
+        update(dt, now);
+        if (state.mode === "builtin") {
+          drawCharacter(now);
+        }
+        requestAnimationFrame(tick);
+      }
+
+      // External 3D VRM & GLB loader via CDN ESM (single pinned Three.js instance)
+      async function loadVrmModel(modelUrl) {
+        try {
+          resetToBuiltIn();
+          showToast("Loading 3D VRM character...");
+          const [THREE, { GLTFLoader }, { VRMLoaderPlugin }] = await Promise.all([
+            import("https://esm.sh/three@0.168.0"),
+            import("https://esm.sh/three@0.168.0/examples/jsm/loaders/GLTFLoader.js?deps=three@0.168.0"),
+            import("https://esm.sh/@pixiv/three-vrm@3.1.2?deps=three@0.168.0"),
+          ]);
+
+          externalContainer.innerHTML = "";
+          canvas.style.display = "none";
+          externalContainer.style.display = "block";
+          const initW = externalContainer.clientWidth || window.innerWidth || 320;
+          const initH = externalContainer.clientHeight || window.innerHeight || 320;
+          const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.setSize(initW, initH);
+          renderer.outputColorSpace = THREE.SRGBColorSpace;
+          externalContainer.appendChild(renderer.domElement);
+
+          const scene = new THREE.Scene();
+          const camera = new THREE.PerspectiveCamera(28, initW / initH, 0.05, 50);
+
+          const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+          keyLight.position.set(1.2, 2.2, 2.5);
+          scene.add(keyLight);
+          const fillLight = new THREE.DirectionalLight(0xc7d2fe, 1.0);
+          fillLight.position.set(-1.5, 1.2, -1.0);
+          scene.add(fillLight);
+          scene.add(new THREE.AmbientLight(0xffffff, 1.1));
+
+          const loader = new GLTFLoader();
+          loader.register((parser) => new VRMLoaderPlugin(parser));
+          const gltf = await loader.loadAsync(modelUrl);
+          const vrm = gltf.userData.vrm;
+          if (!vrm || !vrm.scene) {
+            throw new Error("VRM scene missing in model");
+          }
+          scene.add(vrm.scene);
+
+          // Rotate VRM 0.x models to face camera if needed & auto-frame upper body
+          const baseRotY = (vrm.meta && String(vrm.meta.metaVersion || "") === "0") ? Math.PI : 0;
+          vrm.scene.rotation.y = baseRotY;
+          vrm.scene.updateMatrixWorld(true);
+          const box = new THREE.Box3().setFromObject(vrm.scene);
+          const size = box.getSize(new THREE.Vector3());
+          const center = box.getCenter(new THREE.Vector3());
+          const height = Math.max(size.y, 0.5);
+          const focusY = box.min.y + height * 0.68;
+          const dist = Math.max(1.15, height * 1.15);
+          camera.position.set(center.x, focusY, center.z + dist);
+          camera.lookAt(center.x, focusY - height * 0.06, center.z);
+
+          let destroyed = false;
+          let elapsed = 0;
+          let lastW = initW;
+          let lastH = initH;
+
+          // Resolve normalized humanoid bones to relax default T-Pose and drive status animations
+          const getBone = (name) =>
+            vrm.humanoid && typeof vrm.humanoid.getNormalizedBoneNode === "function"
+              ? vrm.humanoid.getNormalizedBoneNode(name)
+              : null;
+          const bones = {
+            spine: getBone("spine"),
+            chest: getBone("chest"),
+            neck: getBone("neck"),
+            head: getBone("head"),
+            leftUpperArm: getBone("leftUpperArm"),
+            rightUpperArm: getBone("rightUpperArm"),
+            leftLowerArm: getBone("leftLowerArm"),
+            rightLowerArm: getBone("rightLowerArm"),
+          };
+
+          let curRotY = baseRotY;
+          let curHeadPitch = 0;
+          let curHeadRoll = 0;
+          let curHeadYaw = 0;
+          let curSpinePitch = 0;
+          let curArmLift = 0;
+
+          state.vrmController = {
+            update(dt, s) {
+              if (destroyed) return;
+              elapsed += dt;
+              const w = externalContainer.clientWidth || 320;
+              const h = externalContainer.clientHeight || 320;
+              if (w !== lastW || h !== lastH) {
+                lastW = w;
+                lastH = h;
+                renderer.setSize(w, h, false);
+                camera.aspect = w / h;
+                camera.updateProjectionMatrix();
+              }
+
+              const speaking = s.deviceState === "speaking" || s.deviceState === "notifying";
+              const listening = s.deviceState === "listening";
+              const smooth = Math.min(1, dt * 5.0);
+
+              // Subtle status glow around the 3D viewport
+              if (listening) {
+                externalContainer.style.filter = "drop-shadow(0 0 10px rgba(34, 197, 94, 0.55))";
+              } else if (speaking) {
+                externalContainer.style.filter = "drop-shadow(0 0 10px rgba(56, 189, 248, 0.55))";
+              } else {
+                externalContainer.style.filter = "none";
+              }
+
+              // Gentle breathing & smooth body yaw
+              const breathAmp = speaking ? 0.012 : listening ? 0.010 : 0.008;
+              vrm.scene.position.y = Math.sin(elapsed * 1.7) * breathAmp;
+              const targetRotY = baseRotY + (s.pointerX || 0) * 0.16 + Math.sin(elapsed * 0.6) * 0.03;
+              curRotY += (targetRotY - curRotY) * smooth;
+              vrm.scene.rotation.y = curRotY;
+
+              // Status-driven upper-body & head posture (smoothly interpolated, zero jitter)
+              const targetSpinePitch = listening ? 0.06 : speaking ? 0.025 * Math.sin(elapsed * 2.2) : 0.0;
+              const targetHeadPitch =
+                (s.pointerY || 0) * 0.10 +
+                (speaking ? Math.sin(elapsed * 4.2) * 0.055 : 0) +
+                (listening ? 0.04 + Math.sin(elapsed * 1.8) * 0.02 : Math.sin(elapsed * 1.2) * 0.015);
+              const targetHeadRoll =
+                (listening ? 0.09 + Math.sin(elapsed * 1.4) * 0.025 : 0) +
+                (speaking ? Math.sin(elapsed * 2.1) * 0.04 : Math.sin(elapsed * 0.7) * 0.015);
+              const targetHeadYaw = (s.pointerX || 0) * 0.22;
+              const targetArmLift = speaking ? 0.12 + 0.06 * Math.sin(elapsed * 3.1) : listening ? 0.05 : 0.0;
+
+              curSpinePitch += (targetSpinePitch - curSpinePitch) * smooth;
+              curHeadPitch += (targetHeadPitch - curHeadPitch) * smooth;
+              curHeadRoll += (targetHeadRoll - curHeadRoll) * smooth;
+              curHeadYaw += (targetHeadYaw - curHeadYaw) * smooth;
+              curArmLift += (targetArmLift - curArmLift) * smooth;
+
+              if (bones.spine) {
+                bones.spine.rotation.x = curSpinePitch;
+              }
+              if (bones.chest) {
+                bones.chest.rotation.x = Math.sin(elapsed * 1.7) * 0.02;
+              }
+              if (bones.head) {
+                bones.head.rotation.x = curHeadPitch;
+                bones.head.rotation.y = curHeadYaw;
+                bones.head.rotation.z = curHeadRoll;
+              }
+              // Relax T-Pose arms downward into natural standing posture
+              if (bones.leftUpperArm) {
+                bones.leftUpperArm.rotation.z = 1.18 - curArmLift;
+                bones.leftUpperArm.rotation.x = 0.08 + curArmLift * 0.6;
+              }
+              if (bones.rightUpperArm) {
+                bones.rightUpperArm.rotation.z = -1.18 + curArmLift;
+                bones.rightUpperArm.rotation.x = 0.08 + curArmLift * 0.6;
+              }
+              if (bones.leftLowerArm) {
+                bones.leftLowerArm.rotation.y = -0.18;
+              }
+              if (bones.rightLowerArm) {
+                bones.rightLowerArm.rotation.y = 0.18;
+              }
+
+              if (vrm.expressionManager) {
+                const setExpr = (name, val) => {
+                  try { vrm.expressionManager.setValue(name, val); } catch (_) {}
+                };
+                setExpr("blink", s.blink);
+                setExpr("aa", speaking ? s.mouthOpen * 0.85 : 0);
+                setExpr("ih", speaking ? Math.max(0, Math.sin(elapsed * 6.5)) * s.mouthOpen * 0.35 : 0);
+                setExpr("ou", speaking ? Math.max(0, Math.cos(elapsed * 5.2)) * s.mouthOpen * 0.30 : 0);
+                setExpr("happy", s.emotion === "happy" || s.emotion === "laughing" ? 0.8 : listening ? 0.25 : 0);
+                setExpr("angry", s.emotion === "angry" ? 0.8 : 0);
+                setExpr("sad", s.emotion === "sad" || s.emotion === "crying" ? 0.8 : 0);
+                setExpr("surprised", s.emotion === "surprised" || s.emotion === "shocked" ? 0.8 : 0);
+              }
+              vrm.update(dt);
+              renderer.render(scene, camera);
+            },
+            destroy() {
+              destroyed = true;
+              externalContainer.style.filter = "none";
+              renderer.dispose();
+              externalContainer.innerHTML = "";
+            },
+          };
+          state.mode = "vrm";
+          canvas.style.display = "none";
+          externalContainer.style.display = "block";
+          showToast("3D VRM ready");
+        } catch (err) {
+          console.error("VRM load failed:", err);
+          resetToBuiltIn();
+          showToast("3D VRM load failed; using built-in anime character");
+        }
+      }
+
+      async function loadGlbModel(modelUrl) {
+        try {
+          resetToBuiltIn();
+          showToast("Loading 3D GLB character...");
+          const [THREE, { GLTFLoader }] = await Promise.all([
+            import("https://esm.sh/three@0.168.0"),
+            import("https://esm.sh/three@0.168.0/examples/jsm/loaders/GLTFLoader.js?deps=three@0.168.0"),
+          ]);
+
+          externalContainer.innerHTML = "";
+          canvas.style.display = "none";
+          externalContainer.style.display = "block";
+          const initW = externalContainer.clientWidth || window.innerWidth || 320;
+          const initH = externalContainer.clientHeight || window.innerHeight || 320;
+          const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.setSize(initW, initH);
+          renderer.outputColorSpace = THREE.SRGBColorSpace;
+          externalContainer.appendChild(renderer.domElement);
+
+          const scene = new THREE.Scene();
+          const camera = new THREE.PerspectiveCamera(32, initW / initH, 0.1, 50);
+
+          const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+          keyLight.position.set(2, 4, 4);
+          scene.add(keyLight);
+          const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.0);
+          rimLight.position.set(-2, 2, -2);
+          scene.add(rimLight);
+          scene.add(new THREE.AmbientLight(0xffffff, 1.0));
+
+          const loader = new GLTFLoader();
+          const gltf = await loader.loadAsync(modelUrl);
+          const model = gltf.scene;
+          scene.add(model);
+
+          // Auto-center and frame the GLB model
+          const box = new THREE.Box3().setFromObject(model);
+          const size = box.getSize(new THREE.Vector3());
+          const center = box.getCenter(new THREE.Vector3());
+          model.position.sub(center);
+          const maxDim = Math.max(size.x, size.y, size.z) || 1;
+          camera.position.set(0, maxDim * 0.12, maxDim * 2.15);
+          camera.lookAt(0, maxDim * 0.05, 0);
+
+          const mixer = new THREE.AnimationMixer(model);
+          const actions = {};
+          (gltf.animations || []).forEach((clip) => {
+            actions[clip.name.toLowerCase()] = mixer.clipAction(clip);
+          });
+          let currentAction = null;
+          function playClip(names) {
+            for (const n of names) {
+              const act = actions[n];
+              if (act && act !== currentAction) {
+                if (currentAction) currentAction.fadeOut(0.25);
+                act.reset().fadeIn(0.25).play();
+                currentAction = act;
+                return;
+              }
+            }
+          }
+          playClip(["idle", "standing", "wave"]);
+
+          let destroyed = false;
+          let elapsed = 0;
+          let lastW = externalContainer.clientWidth || 320;
+          let lastH = externalContainer.clientHeight || 320;
+          let lastStateKey = "";
+          let curRotY = 0;
+
+          state.vrmController = {
+            update(dt, s) {
+              if (destroyed) return;
+              elapsed += dt;
+              const w = externalContainer.clientWidth || 320;
+              const h = externalContainer.clientHeight || 320;
+              if (w !== lastW || h !== lastH) {
+                lastW = w;
+                lastH = h;
+                renderer.setSize(w, h, false);
+                camera.aspect = w / h;
+                camera.updateProjectionMatrix();
+              }
+
+              const speaking = s.deviceState === "speaking" || s.deviceState === "notifying";
+              const listening = s.deviceState === "listening";
+              if (listening) {
+                externalContainer.style.filter = "drop-shadow(0 0 10px rgba(34, 197, 94, 0.55))";
+              } else if (speaking) {
+                externalContainer.style.filter = "drop-shadow(0 0 10px rgba(56, 189, 248, 0.55))";
+              } else {
+                externalContainer.style.filter = "none";
+              }
+
+              const stateKey = `${s.deviceState}:${s.emotion}`;
+              if (stateKey !== lastStateKey) {
+                lastStateKey = stateKey;
+                if (speaking) playClip(["yes", "dance", "wave", "idle"]);
+                else if (listening) playClip(["wave", "thumbsup", "idle"]);
+                else if (s.emotion === "happy" || s.emotion === "laughing") playClip(["dance", "thumbsup", "idle"]);
+                else playClip(["idle", "standing"]);
+              }
+
+              const targetRotY = (s.pointerX || 0) * 0.30 + Math.sin(elapsed * 0.7) * 0.08;
+              curRotY += (targetRotY - curRotY) * Math.min(1, dt * 4.5);
+              model.rotation.y = curRotY;
+              mixer.update(dt);
+              renderer.render(scene, camera);
+            },
+            destroy() {
+              destroyed = true;
+              externalContainer.style.filter = "none";
+              mixer.stopAllAction();
+              renderer.dispose();
+              externalContainer.innerHTML = "";
+            },
+          };
+          state.mode = "vrm";
+          canvas.style.display = "none";
+          externalContainer.style.display = "block";
+          showToast("3D Robot ready");
+        } catch (err) {
+          console.error("GLB load failed:", err);
+          resetToBuiltIn();
+          showToast("3D GLB load failed; using built-in anime character");
+        }
+      }
+
+      function resetToBuiltIn() {
+        if (state.vrmController) {
+          state.vrmController.destroy();
+          state.vrmController = null;
+        }
+        state.mode = "builtin";
+        externalContainer.style.display = "none";
+        canvas.style.display = "block";
+      }
+
+      window.xiaovoxAvatar = {
+        setState(payload = {}) {
+          if (typeof payload.emotion === "string" && payload.emotion) {
+            state.emotion = payload.emotion.trim().toLowerCase();
+          }
+          if (typeof payload.deviceState === "string" && payload.deviceState) {
+            state.deviceState = payload.deviceState.trim().toLowerCase();
+          }
+          if (typeof payload.ttsText === "string") {
+            state.ttsText = payload.ttsText;
+          }
+          if (typeof payload.transparent === "boolean") {
+            state.transparent = payload.transparent;
+          }
+        },
+        setTransparent(enabled) {
+          state.transparent = !!enabled;
+        },
+        setPointer(nx, ny) {
+          if (typeof nx === "number" && typeof ny === "number") {
+            state.targetPointerX = Math.max(-1, Math.min(1, nx));
+            state.targetPointerY = Math.max(-1, Math.min(1, ny));
+          }
+        },
+        poke() {
+          state.pokeBoost = 1.0;
+          state.hairVel += (Math.random() > 0.5 ? 1 : -1) * 0.45;
+          spawnParticles(state.emotion === "loving" ? "heart" : "sparkle", 6, 0, -40);
+        },
+        setEmotion(emotion) {
+          if (typeof emotion === "string" && emotion) {
+            state.emotion = emotion.trim().toLowerCase();
+          }
+        },
+        setDeviceState(deviceState) {
+          if (typeof deviceState === "string" && deviceState) {
+            state.deviceState = deviceState.trim().toLowerCase();
+          }
+        },
+        loadExternalModel(url) {
+          if (!url) return;
+          const lower = url.toLowerCase();
+          if (lower.endsWith(".vrm")) {
+            loadVrmModel(url);
+          } else if (lower.endsWith(".glb") || lower.endsWith(".gltf")) {
+            loadGlbModel(url);
+          } else {
+            showToast("Supported 3D formats: .vrm, .glb, .gltf");
+          }
+        },
+        resetToBuiltIn,
+      };
+
+      // Auto-load ?model=... query parameter on startup (e.g. local CC0 .vrm or .glb)
+      const initialModel = new URLSearchParams(window.location.search).get("model");
+      if (initialModel) {
+        window.xiaovoxAvatar.loadExternalModel(initialModel);
+      }
+
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
