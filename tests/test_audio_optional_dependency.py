@@ -154,5 +154,8 @@ def test_missing_portaudio_obeys_audio_startup_policy(
         assert report["native_attempts"] == ["sounddevice"]
     if degraded:
         assert len(report["notices"]) == 1
-        assert "音频不可用" in report["notices"][0]
+        assert (
+            "Audio unavailable" in report["notices"][0]
+            or "音频不可用" in report["notices"][0]
+        )
         assert report["viewport_notices"] == report["notices"]

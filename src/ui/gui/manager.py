@@ -102,14 +102,15 @@ class GuiViewManager(QObject):
 
         self._host.create_engine()
         settings_model = self._settings.ensure_model()
-        settings_model.configSaved.connect(self._apply_avatar_settings)
-        self._main_model.set_avatar_url(
-            self._avatar_service.get_preset_url(
-                str(settings_model.avatarPreset or "model:Rose_Female.vrm"),
-                str(settings_model.dotsTheme or "emerald"),
-                str(settings_model.avatarCustomModelUrl or ""),
+        if settings_model is not None:
+            settings_model.configSaved.connect(self._apply_avatar_settings)
+            self._main_model.set_avatar_url(
+                self._avatar_service.get_preset_url(
+                    str(settings_model.avatarPreset or "model:Rose_Female.vrm"),
+                    str(settings_model.dotsTheme or "emerald"),
+                    str(settings_model.avatarCustomModelUrl or ""),
+                )
             )
-        )
         self._host.inject_context(
             {
                 "eventBridge": self._bridge,

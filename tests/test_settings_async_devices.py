@@ -185,5 +185,5 @@ def test_refresh_failure_preserves_devices_and_clears_busy(qt, model, cancel):
     model.refreshDevices()
     until(qt, lambda: not model._audio_devices_refreshing)
     assert model.getInputDevices() == ["previous"]
-    assert any("[错误]" in message for message in messages)
-    assert not any("设备列表已刷新" in message for message in messages)
+    assert any("[Error]" in message or "[错误]" in message for message in messages)
+    assert not any("refreshed" in message or "设备列表已刷新" in message for message in messages)

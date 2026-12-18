@@ -38,10 +38,11 @@ async def test_ego_open_act_finish_via_mjs_runner(monkeypatch):
         import_arg = cmd[3]
         assert import_arg.startswith("await import('file:///")
         from pathlib import Path
-        from urllib.parse import unquote, urlparse
+        from urllib.parse import urlparse
+        from urllib.request import url2pathname
 
         parsed = urlparse(import_arg.split("'")[1])
-        path = Path(unquote(parsed.path.lstrip("/")))
+        path = Path(url2pathname(parsed.path))
         scripts_seen.append(path.read_text(encoding="utf-8"))
         # Simulate ego-browser writing output on stderr
         if "page.goto" in scripts_seen[-1]:
@@ -123,10 +124,11 @@ async def test_ego_batch_and_snapshot_compaction(monkeypatch):
 
     def fake_run(cmd, timeout=60):
         from pathlib import Path
-        from urllib.parse import unquote, urlparse
+        from urllib.parse import urlparse
+        from urllib.request import url2pathname
 
         parsed = urlparse(cmd[3].split("'")[1])
-        seen_scripts.append(Path(unquote(parsed.path.lstrip("/"))).read_text(encoding="utf-8"))
+        seen_scripts.append(Path(url2pathname(parsed.path)).read_text(encoding="utf-8"))
         return (
             0,
             "",

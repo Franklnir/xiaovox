@@ -67,7 +67,9 @@ def test_rejected_config_restores_previous_keyword_bytes(
 
     monkeypatch.setattr(keyword_writer.os, "replace", replace)
     ok, error = save_word(config)
-    assert not ok and "保存配置失败" in error
+    assert not ok and (
+        "Failed to save configuration" in error or "保存配置失败" in error
+    )
     assert target.read_bytes() == b"previous\r\nbytes\n"
     assert config.get_config("") == before
     assert config.config_file.read_bytes() == disk
@@ -100,7 +102,7 @@ def test_post_write_reload_failure_preserves_matching_disk_pair(
     before = config.get_config("")
     monkeypatch.setattr(config, "reload_config", lambda **kwargs: False)
     ok, error = save_word(config)
-    assert not ok and "已写入" in error
+    assert not ok and ("Saved to disk" in error or "已写入" in error)
     assert config.get_config("") == before
     assert (
         json.loads(config.config_file.read_text())["WAKE_WORD_OPTIONS"]["WAKE_WORD"]

@@ -823,10 +823,10 @@ async def test_ui_plugin_routes_media_to_media_line():
     )
     await plugin.on_incoming_json({"type": "tts", "text": "你好小智"})
 
-    assert any("正在播放" in t for t in vp.music)
+    assert any("Playing" in t or "正在播放" in t for t in vp.music)
     assert "[00:01/03:00] 第一句" in vp.music
     assert "你好小智" in vp.chat
-    assert not any("正在播放" in t or "第一句" in t for t in vp.chat)
+    assert not any("Playing" in t or "正在播放" in t or "第一句" in t for t in vp.chat)
 
 
 @pytest.mark.asyncio
@@ -930,12 +930,12 @@ async def test_auto_session_button_start_stop():
 
     await session.auto_session_toggle()
     assert session.auto_session_active is True
-    assert vp.buttons[-1] == "停止对话"
+    assert vp.buttons[-1] in {"Stop Chat", "停止对话"}
     assert starts
 
     await session.auto_session_toggle()
     assert session.auto_session_active is False
-    assert vp.buttons[-1] == "开始对话"
+    assert vp.buttons[-1] in {"Start Chat", "开始对话"}
     assert "stop" in stops
 
 

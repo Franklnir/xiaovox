@@ -1,6 +1,7 @@
 """Unit tests for universal Desktop GUI Control MCP tools."""
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -17,6 +18,10 @@ def _text(reply: str) -> dict:
     return json.loads(json.loads(reply)["content"][0]["text"])
 
 
+@pytest.mark.skipif(
+    sys.platform != "win32" and not os.environ.get("DISPLAY"),
+    reason="pynput requires display on headless Linux",
+)
 def test_parse_hotkey_tokens_handles_combos_and_invalid():
     from pynput.keyboard import Key, KeyCode
 

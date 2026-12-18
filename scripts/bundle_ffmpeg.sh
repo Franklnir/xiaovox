@@ -193,7 +193,15 @@ bundle_btbn_win() {
   if command -v unzip >/dev/null 2>&1; then
     unzip -q "$TMP/ffmpeg.zip" -d "$TMP/extract"
   else
-    py_run "import zipfile; zipfile.ZipFile(r'$TMP/ffmpeg.zip').extractall(r'$TMP/extract')"
+    local zip_win extract_win
+    if command -v cygpath >/dev/null 2>&1; then
+      zip_win="$(cygpath -w "$TMP/ffmpeg.zip")"
+      extract_win="$(cygpath -w "$TMP/extract")"
+    else
+      zip_win="$TMP/ffmpeg.zip"
+      extract_win="$TMP/extract"
+    fi
+    py_run "import zipfile; zipfile.ZipFile(r'${zip_win}').extractall(r'${extract_win}')"
   fi
   local bin_dir
   bin_dir="$(find "$TMP/extract" -type d -name bin | head -1)"

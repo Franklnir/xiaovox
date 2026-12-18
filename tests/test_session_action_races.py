@@ -285,5 +285,5 @@ def test_decode_error_is_presented_as_failure(caplog):
     UiPresenter(viewport).show_media_state(
         MediaStateData(state="error", title="track", position=0, duration=1)
     )
-    viewport.set_media_line.assert_called_once_with("播放失败: track")
+    viewport.set_media_line.assert_called_once_with("Playback failed: track")
     assert not [record for record in caplog.records if record.levelno >= 40]

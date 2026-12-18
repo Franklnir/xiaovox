@@ -96,11 +96,12 @@ async def test_ego_open_auto_resolves_nickname_and_learns_success(monkeypatch, t
     opened_urls: list[str] = []
 
     def fake_run(cmd, timeout=45):
-        from urllib.parse import unquote, urlparse
+        from urllib.parse import urlparse
+        from urllib.request import url2pathname
 
         import_arg = cmd[3]
         parsed = urlparse(import_arg.split("'")[1])
-        script = Path(unquote(parsed.path.lstrip("/"))).read_text(encoding="utf-8")
+        script = Path(url2pathname(parsed.path)).read_text(encoding="utf-8")
         # Extract target URL passed to page.goto(...)
         for line in script.splitlines():
             if "await page.goto(" in line:

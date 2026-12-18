@@ -295,7 +295,7 @@ class EgoBrowserService:
         script_dir.mkdir(parents=True, exist_ok=True)
         script_file = script_dir / f"ego_{uuid.uuid4().hex[:12]}.mjs"
         script_file.write_text(script_body, encoding="utf-8")
-        file_uri = "file:///" + str(script_file.resolve()).replace("\\", "/")
+        file_uri = script_file.resolve().as_uri()
 
         def _exec() -> tuple[int, str, str]:
             try:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import os
 import subprocess
@@ -649,15 +650,18 @@ class DesktopControlService:
             return blocked
 
         def _run() -> dict[str, Any]:
-            import win32gui
-
             if sys.platform == "win32" and window.strip():
                 win = _find_window_win32(window)
                 _focus_hwnd_win32(win["hwnd"])
                 time.sleep(0.08)
                 target_hwnd = win["hwnd"]
-            elif sys.platform == "win32":
-                target_hwnd = win32gui.GetForegroundWindow()
+            elif sys.platform == "win32" and target.strip():
+                try:
+                    import win32gui
+
+                    target_hwnd = win32gui.GetForegroundWindow()
+                except ImportError:
+                    target_hwnd = 0
             else:
                 target_hwnd = 0
 

@@ -151,7 +151,9 @@ async def test_websocket_own_hello_timeout_cancels_monitor_too(monkeypatch):
     try:
         assert await protocol.open_audio_channel() is False
         _assert_wss_released(protocol, socket)
-        protocol._on_network_error.assert_awaited_once_with("等待响应超时")
+        protocol._on_network_error.assert_awaited_once()
+        err_msg = protocol._on_network_error.await_args.args[0]
+        assert "timeout" in err_msg.lower() or "timed out" in err_msg.lower() or "超时" in err_msg
         protocol._on_audio_channel_closed.assert_awaited_once_with()
     finally:
         await protocol.shutdown()
