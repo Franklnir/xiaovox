@@ -111,6 +111,8 @@ class GuiViewManager(QObject):
                     str(settings_model.avatarCustomModelUrl or ""),
                 )
             )
+        else:
+            self._main_model.set_avatar_url(self._avatar_service.get_avatar_url())
         self._host.inject_context(
             {
                 "eventBridge": self._bridge,

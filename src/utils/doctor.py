@@ -33,7 +33,11 @@ def run_doctor(repo_root: Path | None = None) -> dict[str, Any]:
         "sounddevice": _check_module("sounddevice"),
         "sherpa_onnx": _check_module("sherpa_onnx"),
         "PySide6": _check_module("PySide6"),
-        "cli_anything_hub": _check_module("cli_anything_hub") or _check_module("cli_anything"),
+        "cli_anything_hub": (
+            _check_module("cli_hub")
+            or _check_module("cli_anything_hub")
+            or _check_module("cli_anything")
+        ),
         "psutil": _check_module("psutil"),
     }
 
