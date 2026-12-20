@@ -201,6 +201,7 @@ AppWindow {
                         property real _pressY: 0
                         property bool _dragging: false
                         property bool _moved: false
+                        property bool _systemMoveAttempted: false
                         property double _lastPointerAt: 0
 
                         onPressed: function(mouse) {
@@ -211,6 +212,7 @@ AppWindow {
                             _pressX = mouse.x
                             _pressY = mouse.y
                             _moved = false
+                            _systemMoveAttempted = false
                             _dragging = true
                         }
 
@@ -232,6 +234,14 @@ AppWindow {
                                 if (root.visibility === Window.Maximized) {
                                     root.showNormal()
                                 }
+                                if (Qt.platform.os !== "windows" && !_systemMoveAttempted) {
+                                    _systemMoveAttempted = true
+                                    if (root.startSystemMove()) {
+                                        _dragging = false
+                                        _moved = false
+                                        return
+                                    }
+                                }
                                 root.x += dx
                                 root.y += dy
                             }
@@ -243,11 +253,13 @@ AppWindow {
                             }
                             _dragging = false
                             _moved = false
+                            _systemMoveAttempted = false
                         }
 
                         onCanceled: {
                             _dragging = false
                             _moved = false
+                            _systemMoveAttempted = false
                         }
 
                         onExited: {

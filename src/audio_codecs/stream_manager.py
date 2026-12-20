@@ -32,6 +32,64 @@ class AudioStreamManager:
         self.output_stream = None
         self._stopped = False
 
+    def _open_input_stream(self, input_callback: Callable):
+        """Open input stream; fall back to high-latency/blocksize=0 on PortAudioError."""
+        try:
+            return sd.InputStream(
+                device=self.device_config.input_device_id,
+                samplerate=self.device_config.input_sample_rate,
+                channels=self.device_config.input_channels,
+                dtype=np.float32,
+                blocksize=self.device_config.input_frame_size,
+                callback=input_callback,
+                latency="low",
+            )
+        except sd.PortAudioError as exc:
+            logger.warning(
+                "Input stream low-latency open failed, retrying with high-latency/blocksize=0: %s",
+                exc,
+            )
+            return sd.InputStream(
+                device=self.device_config.input_device_id,
+                samplerate=self.device_config.input_sample_rate,
+                channels=self.device_config.input_channels,
+                dtype=np.float32,
+                blocksize=0,
+                callback=input_callback,
+                latency="high",
+            )
+
+    def _open_output_stream(self, output_callback: Callable):
+        """Open output stream; fall back to mono if multi-channel open fails."""
+        try:
+            return sd.OutputStream(
+                device=self.device_config.output_device_id,
+                samplerate=self.device_config.output_sample_rate,
+                channels=self.device_config.output_channels,
+                dtype=np.float32,
+                blocksize=0,
+                callback=output_callback,
+                latency="high",
+            )
+        except sd.PortAudioError as exc:
+            if self.device_config.output_channels > 1:
+                logger.warning(
+                    "Output stream %dch open failed, retrying mono: %s",
+                    self.device_config.output_channels,
+                    exc,
+                )
+                self.device_config.output_channels = 1
+                return sd.OutputStream(
+                    device=self.device_config.output_device_id,
+                    samplerate=self.device_config.output_sample_rate,
+                    channels=1,
+                    dtype=np.float32,
+                    blocksize=0,
+                    callback=output_callback,
+                    latency="high",
+                )
+            raise
+
     def create_streams(
         self, input_callback: Callable, output_callback: Callable
     ) -> None:
@@ -52,26 +110,10 @@ class AudioStreamManager:
             # 使用 ALSAErrorSuppressor 抑制 Linux 上的 ALSA 警告
             with ALSAErrorSuppressor():
                 # 输入流
-                self.input_stream = sd.InputStream(
-                    device=self.device_config.input_device_id,
-                    samplerate=self.device_config.input_sample_rate,
-                    channels=self.device_config.input_channels,
-                    dtype=np.float32,  # 统一 float32
-                    blocksize=self.device_config.input_frame_size,
-                    callback=input_callback,
-                    latency="low",
-                )
+                self.input_stream = self._open_input_stream(input_callback)
 
                 # 输出流（blocksize=0 让 PortAudio 在高缓冲下选择硬件友好块大小，减少 GIL 欠载）
-                self.output_stream = sd.OutputStream(
-                    device=self.device_config.output_device_id,
-                    samplerate=self.device_config.output_sample_rate,
-                    channels=self.device_config.output_channels,
-                    dtype=np.float32,  # 统一 float32
-                    blocksize=0,
-                    callback=output_callback,
-                    latency="high",
-                )
+                self.output_stream = self._open_output_stream(output_callback)
 
             logger.info(
                 f"音频流已创建 | "
@@ -157,15 +199,7 @@ class AudioStreamManager:
                     if not self._close_stream("input_stream"):
                         return False
 
-                    self.input_stream = sd.InputStream(
-                        device=self.device_config.input_device_id,
-                        samplerate=self.device_config.input_sample_rate,
-                        channels=self.device_config.input_channels,
-                        dtype=np.float32,
-                        blocksize=self.device_config.input_frame_size,
-                        callback=input_callback,
-                        latency="low",
-                    )
+                    self.input_stream = self._open_input_stream(input_callback)
                     self.input_stream.start()
                     self._stopped = False
                     logger.info("输入流重新初始化成功")
@@ -176,15 +210,7 @@ class AudioStreamManager:
                     if not self._close_stream("output_stream"):
                         return False
 
-                    self.output_stream = sd.OutputStream(
-                        device=self.device_config.output_device_id,
-                        samplerate=self.device_config.output_sample_rate,
-                        channels=self.device_config.output_channels,
-                        dtype=np.float32,
-                        blocksize=0,
-                        callback=output_callback,
-                        latency="high",
-                    )
+                    self.output_stream = self._open_output_stream(output_callback)
                     self.output_stream.start()
                     self._stopped = False
                     logger.info("输出流重新初始化成功")

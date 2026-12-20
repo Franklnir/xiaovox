@@ -55,6 +55,14 @@ def _show_window(window, *, activate: bool) -> None:
 
     # QQuickWindow / QWindow：临时去掉可获焦，避免成为 key window
     # （macOS 上 key window 会把其它全屏 App 的 Space 挤掉）
+    # Only toggle WindowDoesNotAcceptFocus on macOS (prevents stealing fullscreen Spaces).
+    # On Linux (X11/Wayland) and Windows, calling setFlags() on a visible QQuickWindow can
+    # recreate the native surface and break focus or window dragging.
+    if sys.platform != "darwin":
+        window.show()
+        _exclude_window_from_capture(window)
+        return
+
     flags = window.flags()
     try:
         window.setFlags(flags | Qt.WindowType.WindowDoesNotAcceptFocus)

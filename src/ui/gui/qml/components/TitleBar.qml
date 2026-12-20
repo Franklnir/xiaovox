@@ -44,7 +44,11 @@ Rectangle {
                 _manualDragging = true
             } else {
                 // macOS / Linux（含 Wayland）继续使用系统原生拖拽 API
-                win.startSystemMove()
+                if (!win.startSystemMove()) {
+                    _dragStartX = mouse.x
+                    _dragStartY = mouse.y
+                    _manualDragging = true
+                }
             }
         }
 

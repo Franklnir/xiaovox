@@ -33,6 +33,8 @@ class PynputShortcutBackend(ShortcutBackend):
         self._pressed_keys: set[str] = set()
         self._health_check_task = None
         self._check_interval = 10.0  # 健康检查间隔（秒）
+        self._restart_failures = 0
+        self._max_restart_failures = 3
 
         # 控制字符映射
         self._key_mapping = {
@@ -201,8 +203,21 @@ class PynputShortcutBackend(ShortcutBackend):
 
             # 检查监听器是否仍在运行
             if self._listener and not self._listener.is_alive():
-                logger.warning("pynput 监听器已停止，尝试重启...")
+                self._restart_failures += 1
+                if self._restart_failures > self._max_restart_failures:
+                    logger.warning(
+                        "pynput listener failed %d times in a row (common on Wayland/headless); stopping auto-restart",
+                        self._max_restart_failures,
+                    )
+                    break
+                logger.warning(
+                    "pynput listener stopped, attempting restart (%d/%d)...",
+                    self._restart_failures,
+                    self._max_restart_failures,
+                )
                 await self._restart_listener()
+            elif self._listener and self._listener.is_alive():
+                self._restart_failures = 0
 
     async def _restart_listener(self) -> None:
         """重启监听器."""

@@ -64,6 +64,10 @@ class AudioDeviceManager:
         if input_device_name:
             logger.info(f"尝试查找输入设备: {input_device_name}")
             input_info = find_device_by_name("input", input_device_name)
+            if input_info is None:
+                input_info = find_device_by_name(
+                    "input", input_device_name, include_virtual=True
+                )
             if input_info:
                 logger.info(
                     f"✓ 找到输入设备: {input_info['name']} (ID: {input_info['index']})"
@@ -74,6 +78,10 @@ class AudioDeviceManager:
         if output_device_name:
             logger.info(f"尝试查找输出设备: {output_device_name}")
             output_info = find_device_by_name("output", output_device_name)
+            if output_info is None:
+                output_info = find_device_by_name(
+                    "output", output_device_name, include_virtual=True
+                )
             if output_info:
                 logger.info(
                     f"✓ 找到输出设备: {output_info['name']} (ID: {output_info['index']})"

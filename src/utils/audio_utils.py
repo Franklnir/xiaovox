@@ -1,6 +1,7 @@
 import os
 import re
 import sys
+import threading
 from typing import Any
 
 import numpy as np
@@ -11,62 +12,73 @@ from src.logging import get_logger
 logger = get_logger()
 
 
+_ALSA_SUPPRESS_LOCK = threading.Lock()
+_ALSA_SUPPRESS_DEPTH = 0
+_ALSA_OLD_STDERR: int | None = None
+_ALSA_DEVNULL: int | None = None
+
+
 class ALSAErrorSuppressor:
-    """
-    ALSA 错误输出抑制器。
-
-    在 Linux 系统上，ALSA 库会输出大量警告和错误信息到 stderr，
-    这些信息会干扰终端输出。此上下文管理器可临时抑制这些输出。
-
-    用法:
-        with ALSAErrorSuppressor():
-            # 执行 PyAudio 初始化等操作
-            audio = pyaudio.PyAudio()
-
-    注意:
-        - 仅在 Linux 系统上生效
-        - 在 Windows/macOS 上无操作
-        - 退出上下文时会恢复 stderr
-    """
+    """Thread-safe, re-entrant ALSA stderr suppressor for Linux."""
 
     def __init__(self):
-        self._old_stderr = None
-        self._devnull = None
         self._is_linux = sys.platform.startswith("linux")
+        self._entered = False
 
     def __enter__(self):
+        global _ALSA_SUPPRESS_DEPTH, _ALSA_OLD_STDERR, _ALSA_DEVNULL
         if not self._is_linux:
             return self
 
-        try:
-            self._old_stderr = os.dup(2)
-            self._devnull = os.open("/dev/null", os.O_WRONLY)
-            os.dup2(self._devnull, 2)
-        except OSError:
-            # 如果无法操作文件描述符，静默失败
-            self._old_stderr = None
-            self._devnull = None
+        with _ALSA_SUPPRESS_LOCK:
+            if _ALSA_SUPPRESS_DEPTH == 0:
+                try:
+                    _ALSA_OLD_STDERR = os.dup(2)
+                    _ALSA_DEVNULL = os.open("/dev/null", os.O_WRONLY)
+                    os.dup2(_ALSA_DEVNULL, 2)
+                except OSError:
+                    if _ALSA_OLD_STDERR is not None:
+                        try:
+                            os.close(_ALSA_OLD_STDERR)
+                        except OSError:
+                            pass
+                    if _ALSA_DEVNULL is not None:
+                        try:
+                            os.close(_ALSA_DEVNULL)
+                        except OSError:
+                            pass
+                    _ALSA_OLD_STDERR = None
+                    _ALSA_DEVNULL = None
+                    return self
+            _ALSA_SUPPRESS_DEPTH += 1
+            self._entered = True
 
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        if not self._is_linux:
+        global _ALSA_SUPPRESS_DEPTH, _ALSA_OLD_STDERR, _ALSA_DEVNULL
+        if not self._is_linux or not self._entered:
             return False
 
-        if self._old_stderr is not None:
-            try:
-                os.dup2(self._old_stderr, 2)
-                os.close(self._old_stderr)
-            except OSError:
-                pass
+        with _ALSA_SUPPRESS_LOCK:
+            self._entered = False
+            _ALSA_SUPPRESS_DEPTH = max(0, _ALSA_SUPPRESS_DEPTH - 1)
+            if _ALSA_SUPPRESS_DEPTH == 0:
+                if _ALSA_OLD_STDERR is not None:
+                    try:
+                        os.dup2(_ALSA_OLD_STDERR, 2)
+                        os.close(_ALSA_OLD_STDERR)
+                    except OSError:
+                        pass
+                    _ALSA_OLD_STDERR = None
+                if _ALSA_DEVNULL is not None:
+                    try:
+                        os.close(_ALSA_DEVNULL)
+                    except OSError:
+                        pass
+                    _ALSA_DEVNULL = None
 
-        if self._devnull is not None:
-            try:
-                os.close(self._devnull)
-            except OSError:
-                pass
-
-        return False  # 不抑制异常
+        return False
 
 
 # 可选：屏蔽常见虚拟/聚合设备（默认不选它们）
@@ -192,7 +204,8 @@ def refresh_portaudio_devices(*, reinitialize: bool = True) -> list[dict]:
     Returns:
         设备信息 dict 列表（与 ``list(sd.query_devices())`` 同形）
     """
-    if reinitialize:
+    # Skip PortAudio _terminate/_initialize on Linux to prevent native SIGSEGV crashes.
+    if reinitialize and not sys.platform.startswith("linux"):
         terminate = getattr(sd, "_terminate", None)
         initialize = getattr(sd, "_initialize", None)
         if callable(terminate) and callable(initialize):
@@ -209,7 +222,8 @@ def refresh_portaudio_devices(*, reinitialize: bool = True) -> list[dict]:
             logger.debug("当前 sounddevice 无 _terminate/_initialize，跳过重初始化")
 
     try:
-        devices = list(sd.query_devices())
+        with ALSAErrorSuppressor():
+            devices = list(sd.query_devices())
     except Exception as e:
         logger.error(f"query_devices 失败: {e}", exc_info=True)
         return []
@@ -230,7 +244,8 @@ def list_audio_devices(
         ``{"input": [...], "output": [...]}``，每项含 index/name/sample_rate/channels
     """
     try:
-        devices = list(sd.query_devices())
+        with ALSAErrorSuppressor():
+            devices = list(sd.query_devices())
     except Exception as e:
         logger.error(f"列出音频设备失败: {e}", exc_info=True)
         return {"input": [], "output": []}
@@ -313,7 +328,8 @@ def find_device_by_name(
     assert kind in ("input", "output")
 
     try:
-        devices = list(sd.query_devices())
+        with ALSAErrorSuppressor():
+            devices = list(sd.query_devices())
     except Exception:
         return None
 
@@ -357,7 +373,8 @@ def select_audio_device(
     assert kind in ("input", "output")
 
     try:
-        devices = list(sd.query_devices())
+        with ALSAErrorSuppressor():
+            devices = list(sd.query_devices())
     except Exception:
         return None
 

@@ -2,6 +2,7 @@
 """系统托盘服务."""
 
 import os
+import sys
 from typing import Callable, Optional
 
 from PySide6.QtCore import QObject, Qt, Signal, Slot
@@ -105,9 +106,16 @@ class TrayService(QObject):
             self._tray.setContextMenu(self._menu)
 
             # 双击激活
-            self._tray.activated.connect(
-                lambda reason: on_show() if reason == QSystemTrayIcon.DoubleClick else None
-            )
+            def _on_tray_activated(reason):
+                if reason == QSystemTrayIcon.ActivationReason.DoubleClick:
+                    on_show()
+                elif (
+                    sys.platform.startswith("linux")
+                    and reason == QSystemTrayIcon.ActivationReason.Trigger
+                ):
+                    on_show()
+
+            self._tray.activated.connect(_on_tray_activated)
 
             self._tray.show()
             logger.info("系统托盘初始化成功")

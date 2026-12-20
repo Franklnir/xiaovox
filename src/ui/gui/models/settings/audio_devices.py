@@ -225,38 +225,51 @@ class SettingsAudioDevicesMixin:
         )
 
     def _do_input_test(self, device: dict):
-        """执行录音测试（异常由 _run_worker 兜底）."""
+        """Run microphone recording test safely with cleanup."""
+        from src.utils.audio_utils import ALSAErrorSuppressor
+
         device_id = device["index"]
-        sample_rate = device["sample_rate"]
+        raw_sr = device.get("sample_rate")
+        sample_rate = int(raw_sr) if isinstance(raw_sr, (int, float)) and raw_sr > 0 else 48000
         duration = 3
 
-        self.statusMessage.emit(
-            t("settings.audio.speak_prompt", duration=duration)
+        self._schedule_ui(
+            lambda: self.statusMessage.emit(
+                t("settings.audio.speak_prompt", duration=duration)
+            )
         )
         time.sleep(1)
 
-        recording = sd.rec(
-            int(duration * sample_rate),
-            samplerate=sample_rate,
-            channels=1,
-            device=device_id,
-            dtype=np.float32,
-        )
-        sd.wait()
+        try:
+            with ALSAErrorSuppressor():
+                recording = sd.rec(
+                    int(duration * sample_rate),
+                    samplerate=sample_rate,
+                    channels=1,
+                    device=device_id,
+                    dtype=np.float32,
+                )
+                sd.wait()
+        finally:
+            try:
+                sd.stop()
+            except Exception:
+                pass
 
-        max_amplitude = np.max(np.abs(recording))
+        max_amplitude = float(np.max(np.abs(recording))) if recording is not None and recording.size else 0.0
 
         if max_amplitude < 0.001:
-            self.statusMessage.emit(t("settings.audio.input_no_signal"))
-            self.testComplete.emit("input", False)
+            msg = t("settings.audio.input_no_signal")
+            ok = False
         elif max_amplitude > 0.8:
-            self.statusMessage.emit(t("settings.audio.input_overload"))
-            self.testComplete.emit("input", True)
+            msg = t("settings.audio.input_overload")
+            ok = True
         else:
-            self.statusMessage.emit(
-                t("settings.audio.input_ok", level=f"{max_amplitude:.1%}")
-            )
-            self.testComplete.emit("input", True)
+            msg = t("settings.audio.input_ok", level=f"{max_amplitude:.1%}")
+            ok = True
+
+        self._schedule_ui(lambda: self.statusMessage.emit(msg))
+        self._schedule_ui(lambda: self.testComplete.emit("input", ok))
 
     @Slot()
     def testOutputDevice(self):
@@ -282,24 +295,36 @@ class SettingsAudioDevicesMixin:
         )
 
     def _do_output_test(self, device: dict):
-        """执行播放测试（异常由 _run_worker 兜底）."""
+        """Run speaker playback test safely with cleanup."""
+        from src.utils.audio_utils import ALSAErrorSuppressor
+
         device_id = device["index"]
-        sample_rate = device["sample_rate"]
+        raw_sr = device.get("sample_rate")
+        sample_rate = int(raw_sr) if isinstance(raw_sr, (int, float)) and raw_sr > 0 else 48000
         duration = 2.0
         frequency = 440
 
-        self.statusMessage.emit(t("settings.audio.playing_tone"))
+        self._schedule_ui(
+            lambda: self.statusMessage.emit(t("settings.audio.playing_tone"))
+        )
         time.sleep(0.5)
 
-        t_arr = np.linspace(0, duration, int(sample_rate * duration))
+        t_arr = np.linspace(0, duration, int(sample_rate * duration), dtype=np.float32)
         audio = 0.3 * np.sin(2 * np.pi * frequency * t_arr)
 
-        fade_samples = int(0.1 * sample_rate)
-        audio[:fade_samples] *= np.linspace(0, 1, fade_samples)
-        audio[-fade_samples:] *= np.linspace(1, 0, fade_samples)
+        fade_samples = max(1, int(0.1 * sample_rate))
+        audio[:fade_samples] *= np.linspace(0, 1, fade_samples, dtype=np.float32)
+        audio[-fade_samples:] *= np.linspace(1, 0, fade_samples, dtype=np.float32)
 
-        sd.play(audio, samplerate=sample_rate, device=device_id)
-        sd.wait()
+        try:
+            with ALSAErrorSuppressor():
+                sd.play(audio, samplerate=sample_rate, device=device_id)
+                sd.wait()
+        finally:
+            try:
+                sd.stop()
+            except Exception:
+                pass
 
-        self.statusMessage.emit(t("settings.audio.output_ok"))
-        self.testComplete.emit("output", True)
+        self._schedule_ui(lambda: self.statusMessage.emit(t("settings.audio.output_ok")))
+        self._schedule_ui(lambda: self.testComplete.emit("output", True))

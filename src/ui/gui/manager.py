@@ -126,7 +126,7 @@ class GuiViewManager(QObject):
         self._host.load_main()
         self._apply_avatar_settings()
         # Show the main window proactively on Windows so it does not stay behind launcher.
-        self._host.show_root(activate=sys.platform == "win32")
+        self._host.show_root(activate=sys.platform != "darwin")
         self._setup_tray()
         self.set_emotion("neutral")
         logger.info("GuiViewManager: GUI startup complete")
